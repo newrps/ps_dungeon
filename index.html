@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+<title>🌈 환희의 무지개 세상</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --pink:   #ffb3c6;
+    --pink2:  #ff8fab;
+    --mint:   #a8e6cf;
+    --yellow: #fff3a0;
+    --lavend: #c9a9f0;
+    --sky:    #a0d8f1;
+    --cream:  #fff8e7;
+    --ink:    #4a3a52;
+    --wall:   #c9a9f0;
+    --floor:  #fff8e7;
+    --floor2: #ffe8d6;
+    --tile:   38px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px; min-height: 100vh;
+    font-family: "Jua", "Apple SD Gothic Neo", system-ui, sans-serif;
+    color: var(--ink); font-size: 18px;
+    background:
+      radial-gradient(circle at 15% 20%, #fff 0 60px, transparent 61px),
+      radial-gradient(circle at 85% 30%, #fff 0 50px, transparent 51px),
+      radial-gradient(circle at 25% 85%, #fff 0 70px, transparent 71px),
+      linear-gradient(180deg, #ffe0ec 0%, #c1f1e8 50%, #fff3a0 100%);
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+  h1 {
+    font-family: "Black Han Sans", sans-serif;
+    font-size: 30px; margin: 8px 0 4px; letter-spacing: 1px;
+    text-shadow: 2px 2px 0 #fff, 4px 4px 0 var(--pink2);
+  }
+
+  /* ───── 스탯 ───── */
+  .stats {
+    display: grid; grid-template-columns: repeat(5, auto); gap: 10px;
+  }
+  .stat {
+    background: white; border: 3px solid var(--ink); border-radius: 999px;
+    padding: 4px 14px; font-weight: 800; font-size: 16px;
+    box-shadow: 0 3px 0 var(--ink);
+  }
+  .stat b { color: var(--pink2); margin-left: 4px; font-size: 18px; }
+  .hp-bar-wrap {
+    width: 100%; max-width: 400px;
+    background: white; border: 3px solid var(--ink); border-radius: 999px;
+    padding: 3px; box-shadow: 0 3px 0 var(--ink); height: 24px; position: relative;
+  }
+  .hp-bar { background: linear-gradient(90deg, #ff6b6b, #ff8fab); height: 100%; border-radius: 999px;
+    transition: width 0.25s; }
+  .hp-text {
+    position: absolute; inset: 0; text-align: center; line-height: 18px;
+    font-size: 14px; font-weight: 800; color: white;
+    text-shadow: 1px 1px 0 rgba(0,0,0,0.5);
+  }
+  .xp-bar-wrap {
+    width: 100%; max-width: 400px; height: 14px;
+    background: white; border: 2px solid var(--ink); border-radius: 999px;
+    padding: 2px; box-shadow: 0 2px 0 var(--ink); position: relative;
+  }
+  .xp-bar { background: linear-gradient(90deg, #4cc9f0, #7c3aed); height: 100%; border-radius: 999px;
+    transition: width 0.3s; }
+
+  /* ───── 던전 ───── */
+  .dungeon {
+    display: grid;
+    background: var(--ink);
+    border: 4px solid var(--ink); border-radius: 12px;
+    padding: 4px;
+    box-shadow: 0 6px 0 var(--ink);
+    position: relative;
+    z-index: 1;
+  }
+  .tile {
+    width: var(--tile); height: var(--tile);
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--tile) * 0.7); line-height: 1;
+    user-select: none; position: relative;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .tile.wall   { background: var(--wall); border-radius: 8px; box-shadow: inset 0 -3px 0 #a085c8; }
+  .tile.floor  { background: var(--floor); }
+  .tile.floor2 { background: var(--floor2); }
+  .tile.grass  { background: #b8e0a8;
+    background-image: radial-gradient(circle at 30% 30%, #c8e8b8 2px, transparent 3px),
+                      radial-gradient(circle at 70% 70%, #a8d898 2px, transparent 3px);
+    background-size: 16px 16px;
+  }
+  .tile.water  { background: #87ceeb;
+    background-image: linear-gradient(45deg, #a0d8f1 25%, transparent 25%, transparent 75%, #a0d8f1 75%);
+    background-size: 12px 12px;
+    animation: ripple 2s linear infinite;
+  }
+  @keyframes ripple { 0%{background-position:0 0;} 100%{background-position:12px 12px;} }
+
+  /* ───── Sprite 레이어 (플레이어/몬스터/루팅) ───── */
+  .sprites {
+    position: absolute;
+    top: 4px; left: 4px;
+    width: calc(var(--tile) * 16);
+    height: calc(var(--tile) * 12);
+    pointer-events: none; z-index: 2;
+    overflow: hidden;
+  }
+  .sprite {
+    position: absolute;
+    /* hitbox를 cell보다 12px 크게 — transition 중 sprite를 클릭 놓치는 문제 보정 */
+    top: -6px; left: -6px;
+    width: calc(var(--tile) + 12px); height: calc(var(--tile) + 12px);
+    display: flex; align-items: center; justify-content: center;
+    line-height: 1; font-size: calc(var(--tile) * 0.85);
+    pointer-events: none;
+    transition: transform 640ms cubic-bezier(.4, .0, .2, 1);
+    will-change: transform;
+  }
+  .sprites.nojitter .sprite { transition: none; }
+
+  .minimap {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 70px; height: 140px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: #a0d8f1;
+    z-index: 5;
+    pointer-events: none;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.3);
+  }
+  .sprite > .anim {
+    display: inline-block;
+    filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25));
+    animation: bob 1.4s ease-in-out infinite;
+  }
+  .sprite.hit > .anim   { animation: hit 0.3s ease-out; }
+  .sprite.jab > .anim   { animation: jab 0.24s ease-out; }
+  .sprite.die           { transition: transform 350ms ease-in; }
+  .sprite.die > .anim   { animation: die 0.35s ease-in forwards; }
+  .sprite.clickable {
+    pointer-events: auto;
+    cursor: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><text y='26' font-size='26'>🗡️</text></svg>") 24 8, pointer;
+  }
+  .sprite.clickable:hover > .anim {
+    filter: drop-shadow(0 0 8px #ff4d6d) drop-shadow(0 0 4px #fff) brightness(1.2);
+  }
+  .sprite.targeted::before {
+    content: "";
+    position: absolute;
+    inset: 8px; /* hitbox 확장에 맞춰 ring을 emoji 주변에 */
+    border: 3px solid #ff4d6d;
+    border-radius: 50%;
+    box-sizing: border-box;
+    pointer-events: none;
+    animation: targetpulse 0.7s ease-in-out infinite;
+  }
+  .sprite.targeted::after {
+    content: "🎯";
+    position: absolute;
+    top: -16px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 16px;
+    pointer-events: none;
+    animation: bob 1s ease-in-out infinite;
+  }
+  @keyframes targetpulse {
+    0%, 100% { opacity: 1;   transform: scale(1); }
+    50%      { opacity: 0.4; transform: scale(1.18); }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(-2px); }
+    50%      { transform: translateY(2px); }
+  }
+  @keyframes hit {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.22); filter: brightness(1.6) drop-shadow(0 0 8px #fff); }
+  }
+  @keyframes jab {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    45%      { transform: translate(var(--jx, 0), var(--jy, 0)) scale(1.18); filter: brightness(1.3); }
+  }
+  @keyframes die {
+    0%   { transform: scale(1) rotate(0); opacity: 1; }
+    100% { transform: scale(0.4) rotate(220deg); opacity: 0; }
+  }
+
+  .dmg-float {
+    position: absolute;
+    transform: translateX(-50%);
+    font-weight: 900; font-size: 16px; color: #ef4444;
+    text-shadow: 1px 1px 0 #fff, -1px -1px 0 #fff;
+    pointer-events: none;
+    animation: floatup 0.9s ease-out forwards;
+    white-space: nowrap;
+  }
+  .dmg-float.heal { color: #16a34a; }
+  .dmg-float.xp { color: #4cc9f0; }
+  @keyframes floatup {
+    0%   { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -40px); }
+  }
+
+  /* ───── 메시지 로그 ───── */
+  .log {
+    width: 100%; max-width: 600px;
+    background: white; border: 3px solid var(--ink); border-radius: 12px;
+    padding: 8px 12px; height: 80px; overflow-y: auto;
+    font-size: 16px; box-shadow: 0 3px 0 var(--ink);
+  }
+  .log p { margin: 0; padding: 1px 0; }
+  .log .dmg { color: #dc2626; }
+  .log .heal { color: #16a34a; }
+  .log .gold { color: #d97706; }
+  .log .info { color: #2563eb; }
+  .log .victory { color: #d97706; font-weight: bold; }
+
+  /* ───── 장비창 ───── */
+  .equipment {
+    display: flex; gap: 14px; align-items: center;
+    background: white; border: 3px solid var(--ink); border-radius: 999px;
+    padding: 6px 16px; box-shadow: 0 3px 0 var(--ink);
+    font-size: 15px; font-weight: 800;
+  }
+  .eq-slot {
+    display: flex; align-items: center; gap: 5px;
+    padding: 2px 6px; border-radius: 8px;
+    cursor: pointer; user-select: none;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .eq-slot:hover { background: var(--cream); }
+  .eq-slot:active { transform: translateY(1px); }
+  .eq-slot.empty { color: #b3a8b8; cursor: default; }
+  .eq-slot.empty:hover { background: transparent; }
+  .eq-slot .eq-label { font-size: 18px; }
+  .eq-slot .eq-content { font-size: 14px; }
+
+  /* ───── 인벤토리 ───── */
+  .inv {
+    display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+    max-width: 600px;
+  }
+  .inv-slot {
+    background: white; border: 3px solid var(--ink); border-radius: 12px;
+    width: 50px; height: 50px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; box-shadow: 0 3px 0 var(--ink); cursor: pointer;
+    position: relative;
+    transition: transform 0.1s;
+  }
+  .inv-slot:hover { transform: translateY(-2px); }
+  .inv-slot:active { transform: translateY(1px); }
+  .inv-slot.empty { background: rgba(255,255,255,0.4); cursor: default; }
+  .inv-slot.empty:hover { transform: none; }
+  .inv-slot.equipped { background: var(--yellow); border-color: var(--pink2); }
+  .inv-slot .qty {
+    position: absolute; bottom: -4px; right: -4px;
+    background: var(--ink); color: white; font-size: 12px;
+    padding: 2px 5px; border-radius: 999px; font-weight: 800;
+  }
+
+  /* ───── 모달 ───── */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal-bg.on { display: flex; }
+  .modal {
+    background: white; border: 4px solid var(--ink); border-radius: 24px;
+    padding: 26px; max-width: 320px; text-align: center;
+    box-shadow: 0 8px 0 var(--ink);
+  }
+  .modal h2 { font-family: "Black Han Sans", sans-serif; font-size: 26px; margin: 0 0 8px; color: var(--pink2); }
+  .modal p { font-size: 18px; margin: 6px 0; }
+  .modal button {
+    margin-top: 14px;
+    background: var(--yellow); border: 3px solid var(--ink); border-radius: 12px;
+    padding: 10px 22px; font-weight: 900; font-size: 16px; color: var(--ink);
+    cursor: pointer; box-shadow: 0 4px 0 var(--ink); font-family: inherit;
+  }
+
+  .help {
+    font-size: 14px; color: var(--ink); opacity: 0.7;
+    text-align: center; max-width: 600px;
+  }
+
+  /* ───── 레벨업 애니메이션 (모달 대신) ───── */
+  .levelup-pop {
+    position: fixed;
+    inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    pointer-events: none;
+    z-index: 200;
+    gap: 14px;
+  }
+  .levelup-pop .lu-title {
+    font-family: "Black Han Sans", sans-serif;
+    font-size: 64px; letter-spacing: 2px;
+    color: var(--pink2);
+    text-shadow: 3px 3px 0 #fff, 6px 6px 0 var(--ink), 0 0 20px #fff;
+    animation: luTitle 1.7s ease-out forwards;
+  }
+  .levelup-pop .lu-sub {
+    font-size: 18px; font-weight: 800;
+    color: var(--ink); background: white;
+    padding: 6px 18px; border: 3px solid var(--ink); border-radius: 999px;
+    box-shadow: 0 3px 0 var(--ink);
+    animation: luSub 1.7s ease-out forwards;
+  }
+  .levelup-pop .lu-spark {
+    position: absolute;
+    font-size: 28px;
+    pointer-events: none;
+    animation: luSpark 1.4s ease-out forwards;
+  }
+  @keyframes luTitle {
+    0%   { opacity: 0; transform: scale(0.3) rotate(-12deg); }
+    18%  { opacity: 1; transform: scale(1.25) rotate(6deg); }
+    32%  { transform: scale(1) rotate(0); }
+    78%  { opacity: 1; transform: scale(1) translateY(0); }
+    100% { opacity: 0; transform: scale(0.95) translateY(-40px); }
+  }
+  @keyframes luSub {
+    0%, 18% { opacity: 0; transform: translateY(24px); }
+    34%     { opacity: 1; transform: translateY(0); }
+    78%     { opacity: 1; transform: translateY(0); }
+    100%    { opacity: 0; transform: translateY(-32px); }
+  }
+  @keyframes luSpark {
+    0%   { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0); }
+    25%  { opacity: 1; transform: translate(var(--sx, 80px), var(--sy, -40px)) scale(1.2) rotate(180deg); }
+    100% { opacity: 0; transform: translate(calc(var(--sx, 80px) * 1.6), calc(var(--sy, -40px) * 1.6)) scale(0.6) rotate(360deg); }
+  }
+</style>
+</head>
+<body>
+
+<h1>🌈 환희의 무지개 세상</h1>
+
+<div class="stats">
+  <div class="stat">⚔️ <b id="s-atk">3</b></div>
+  <div class="stat">🛡️ <b id="s-def">0</b></div>
+  <div class="stat">🌟 <b id="s-lv">Lv 1</b></div>
+  <div class="stat">💰 <b id="s-gold">0</b></div>
+  <div class="stat">🏰 <b id="s-floor">B1</b></div>
+</div>
+
+<div class="hp-bar-wrap">
+  <div class="hp-bar" id="hp-bar" style="width:100%"></div>
+  <div class="hp-text" id="hp-text">20 / 20</div>
+</div>
+<div class="xp-bar-wrap">
+  <div class="xp-bar" id="xp-bar" style="width:0%"></div>
+</div>
+
+<div class="dungeon" id="dungeon">
+  <canvas class="minimap" id="minimap" width="60" height="120"></canvas>
+  <div class="sprites" id="sprites"></div>
+</div>
+
+<div class="equipment" id="equipment">
+  <div class="eq-slot empty" id="eq-weapon"><span class="eq-label">⚔️</span><span class="eq-content">없음</span></div>
+  <div class="eq-slot empty" id="eq-armor"><span class="eq-label">🛡️</span><span class="eq-content">없음</span></div>
+</div>
+
+<div class="inv" id="inv"></div>
+
+<div class="log" id="log"></div>
+
+<p class="help">🖱️ 바닥 클릭 = 이동 · 🗡️ 적 클릭 = 추격+공격 · 인벤토리 클릭 = 포션 사용/무기·방어구 장착 · 장비창 클릭 = 해제</p>
+
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <h2 id="modal-h">레벨업!</h2>
+    <p id="modal-p"></p>
+    <button id="modal-btn">계속</button>
+  </div>
+</div>
+
+<script>
+/* ═════════════ 데이터 ═════════════ */
+// 한반도 형태 큰 월드 (60x120) — 세로 길게
+const WORLD_COLS = 60, WORLD_ROWS = 120;
+const VIEW_COLS = 16, VIEW_ROWS = 12;
+const COLS = WORLD_COLS, ROWS = WORLD_ROWS;
+
+// 카메라 (dead-zone)
+let camX = 0, camY = 0;
+let cameraInited = false;
+function updateCamera() {
+  const prevX = camX, prevY = camY;
+  if (!cameraInited) {
+    // 첫 프레임: 플레이어를 viewport 중앙에 배치
+    camX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, player.x - Math.floor(VIEW_COLS / 2)));
+    camY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, player.y - Math.floor(VIEW_ROWS / 2)));
+    cameraInited = true;
+  } else {
+    // dead-zone: 플레이어가 가장자리 margin 안으로 들어가면 카메라 이동
+    const marginX = 5, marginY = 4;
+    const vx = player.x - camX, vy = player.y - camY;
+    if (vx < marginX) camX = player.x - marginX;
+    else if (vx > VIEW_COLS - 1 - marginX) camX = player.x - (VIEW_COLS - 1 - marginX);
+    if (vy < marginY) camY = player.y - marginY;
+    else if (vy > VIEW_ROWS - 1 - marginY) camY = player.y - (VIEW_ROWS - 1 - marginY);
+    camX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, camX));
+    camY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, camY));
+  }
+  // 카메라가 점프했으면 sprite transition을 한 프레임 꺼서 타일과 동기화
+  if ((prevX !== camX || prevY !== camY) && typeof spritesEl !== "undefined" && spritesEl) {
+    spritesEl.classList.add("nojitter");
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      spritesEl.classList.remove("nojitter");
+    }));
+  }
+}
+
+// 한반도 형태 오픈 월드 — 길쭉한 land + 동/서해 + 산맥·강·숲
+function generateWorld() {
+  // 기본 모두 바다
+  const w = Array.from({length: WORLD_ROWS}, () => Array(WORLD_COLS).fill("~"));
+
+  // 한반도 외곽 함수 — y에 따라 land 영역 (left, right) 결정
+  function landBounds(y) {
+    const t = y / WORLD_ROWS; // 0..1
+    // 폭: 위쪽 좁음 → 중간 잘록 → 남한 넓음 → 부산 좁음
+    let half;
+    if (t < 0.10)        half = 4 + (t / 0.10) * 8;       // 4→12 (북쪽 끝)
+    else if (t < 0.40)   half = 12 + Math.sin((t-0.10)/0.30 * Math.PI) * 6; // 북한 12→18→14
+    else if (t < 0.50)   half = 14 - ((t-0.40)/0.10) * 6; // 38선 부근 잘록 14→8
+    else if (t < 0.85)   half = 8 + ((t-0.50)/0.35) * 12; // 남한 8→20
+    else                 half = 20 - ((t-0.85)/0.15) * 16; // 부산 20→4
+    // 가운데 살짝 wave
+    const cx = WORLD_COLS / 2 + Math.sin(t * Math.PI * 2.5) * 3;
+    return { l: Math.floor(cx - half), r: Math.ceil(cx + half) };
+  }
+
+  // 1) 한반도 land 채우기
+  for (let y = 0; y < WORLD_ROWS; y++) {
+    const { l, r } = landBounds(y);
+    for (let x = Math.max(1, l); x < Math.min(WORLD_COLS - 1, r); x++) {
+      w[y][x] = ".";
+    }
+  }
+
+  function inLand(x, y) {
+    if (y < 0 || y >= WORLD_ROWS || x < 0 || x >= WORLD_COLS) return false;
+    return w[y][x] === "." || w[y][x] === "T" || w[y][x] === "R" || w[y][x] === "f";
+  }
+  function randomWalk(ch, steps, n, condFn) {
+    for (let i = 0; i < n; i++) {
+      // land 안에서 시작점 잡기
+      let x = 0, y = 0, found = false;
+      for (let t = 0; t < 50; t++) {
+        x = 2 + Math.floor(Math.random() * (WORLD_COLS - 4));
+        y = 2 + Math.floor(Math.random() * (WORLD_ROWS - 4));
+        if (condFn ? condFn(x, y) : (w[y][x] === ".")) { found = true; break; }
+      }
+      if (!found) continue;
+      for (let s = 0; s < steps; s++) {
+        if (w[y][x] === ".") w[y][x] = ch;
+        const d = Math.floor(Math.random() * 4);
+        const dx = [1,-1,0,0][d], dy = [0,0,1,-1][d];
+        const nx = x + dx, ny = y + dy;
+        if (nx > 0 && ny > 0 && nx < WORLD_COLS-1 && ny < WORLD_ROWS-1 && w[ny][nx] !== "~") {
+          x = nx; y = ny;
+        }
+      }
+    }
+  }
+  // 산맥 (백두대간 비유) — 동쪽 길게 R 군집
+  for (let i = 0; i < 30; i++) {
+    const y = 5 + Math.floor(Math.random() * (WORLD_ROWS - 10));
+    const { r } = landBounds(y);
+    const x = Math.max(1, r - 3 - Math.floor(Math.random() * 3));
+    if (w[y][x] === ".") w[y][x] = "R";
+    if (Math.random() < 0.6 && w[y]?.[x-1] === ".") w[y][x-1] = "R";
+  }
+  // 강 (한강·낙동강 비유) — random walk으로 ~ 채움 (land 안에서)
+  randomWalk("~", 25, 8);
+  // 숲 군집 (한반도 곳곳)
+  randomWalk("T", 18, 30);
+  // 작은 돌 군집
+  randomWalk("R", 6, 15);
+  // 흩어진 풀·꽃
+  for (let i = 0; i < 400; i++) {
+    const x = 1 + Math.floor(Math.random() * (WORLD_COLS-2));
+    const y = 1 + Math.floor(Math.random() * (WORLD_ROWS-2));
+    if (w[y][x] !== ".") continue;
+    const r = Math.random();
+    if (r < 0.20) w[y][x] = "T";
+    else if (r < 0.30) w[y][x] = "R";
+    else if (r < 0.55) w[y][x] = "f";
+  }
+
+  return { grid: w };
+}
+
+// 귀여운 적 (자체 디자인)
+const MONSTERS = {
+  slime:  { emoji: "🟢", hp: 12,  atk: 2, xp: 4,  gold: 2, name: "슬라임",   speed: 700 },
+  bunny:  { emoji: "🐰", hp: 18,  atk: 3, xp: 7,  gold: 3, name: "토끼병정", speed: 600 },
+  bat:    { emoji: "🦇", hp: 24,  atk: 4, xp: 11, gold: 5, name: "박쥐",     speed: 480 },
+  ghost:  { emoji: "👻", hp: 34,  atk: 5, xp: 18, gold: 9, name: "유령",     speed: 520 },
+  witch:  { emoji: "🧙", hp: 48,  atk: 7, xp: 28, gold: 14, name: "꼬마마녀", speed: 460 },
+  dragon: { emoji: "🐲", hp: 140, atk: 10, xp: 100, gold: 80, name: "별빛드래곤", speed: 420 },
+};
+
+const FLOOR_SPAWNS = [
+  [["slime", 4]],
+  [["slime", 2], ["bunny", 3]],
+  [["bunny", 2], ["bat", 3]],
+  [["bat", 2], ["ghost", 3]],
+  [["ghost", 2], ["witch", 2]],
+  [["witch", 3]], // dragon은 보스로 별도 고정 배치
+];
+
+// 보스: 층별 고정 위치 (random spawn 아님)
+const BOSS_FLOORS = { 6: "dragon" };
+
+// 아이템: 무기/방어구/포션
+const ITEMS = {
+  potion:  { emoji: "🧪", name: "포션",       use: "heal", heal: 12 },
+  ipotion: { emoji: "🍯", name: "큰포션",     use: "heal", heal: 30 },
+  sword:   { emoji: "🗡️", name: "별빛검",     use: "weapon", atk: 2 },
+  bigsword:{ emoji: "⚔️", name: "용맹의검",   use: "weapon", atk: 4 },
+  shield:  { emoji: "🛡️", name: "꽃잎방패",   use: "armor",  def: 1 },
+  bigshield:{ emoji: "🌟", name: "별의방패",  use: "armor",  def: 2 },
+};
+
+function rollLoot(floor) {
+  const r = Math.random();
+  if (floor >= 4) {
+    if (r < 0.3) return "potion";
+    if (r < 0.45) return "ipotion";
+    if (r < 0.65) return "bigsword";
+    if (r < 0.85) return "bigshield";
+    return "sword";
+  } else {
+    if (r < 0.45) return "potion";
+    if (r < 0.55) return "ipotion";
+    if (r < 0.78) return "sword";
+    return "shield";
+  }
+}
+
+/* ═════════════ 게임 상태 ═════════════ */
+let player, grid, entities, log = [], floor, gameOver;
+let path = []; // 클릭 이동 경로
+let inventory = {};
+let equippedWeapon = null, equippedArmor = null;
+
+function init() {
+  floor = 1; gameOver = false; log = [];
+  player = {
+    x: 1, y: 1, hp: 20, maxHp: 20,
+    baseAtk: 3, atk: 3, def: 0,
+    gold: 0, xp: 0, level: 1, xpNext: 10
+  };
+  inventory = { potion: 2 };
+  equippedWeapon = null; equippedArmor = null;
+  path = [];
+  attackTarget = null;
+  cameraInited = false;
+  if (typeof spriteClearAll === "function") spriteClearAll();
+  loadFloor();
+  pushLog("info", "🧚 모험 시작! 클릭으로 이동하고 적을 만나면 자동으로 공격해요.");
+  draw();
+  updateStats();
+}
+
+function loadFloor() {
+  const g = generateWorld();
+  grid = g.grid;
+  entities = [];
+  // 플레이어 시작: 한반도 한가운데 (서울 위치)
+  player.x = Math.floor(WORLD_COLS / 2);
+  player.y = Math.floor(WORLD_ROWS * 0.55);
+  // 시작 위치 주변 7x7 강제 풀밭
+  for (let dy = -3; dy <= 3; dy++) {
+    for (let dx = -3; dx <= 3; dx++) {
+      const x = player.x + dx, y = player.y + dy;
+      if (x > 0 && y > 0 && x < WORLD_COLS-1 && y < WORLD_ROWS-1) grid[y][x] = ".";
+    }
+  }
+  // 몬스터 배치 — 큰 맵이니 8배
+  const idx = Math.min(floor - 1, FLOOR_SPAWNS.length - 1);
+  for (const [type, n] of FLOOR_SPAWNS[idx]) {
+    for (let i = 0; i < n * 8; i++) {
+      const pos = randomFloorTile();
+      if (!pos) continue;
+      const m = MONSTERS[type];
+      entities.push({
+        kind: "monster", type, x: pos.x, y: pos.y,
+        hp: m.hp, atk: m.atk, lastMove: 0, lastAttack: 0
+      });
+    }
+  }
+  // 계단: 플레이어 반대쪽 끝
+  outerStairs:
+  for (let y = WORLD_ROWS - 5; y > 5; y--) {
+    for (let x = WORLD_COLS - 5; x > 5; x--) {
+      if (grid[y][x] === ".") { grid[y][x] = ">"; break outerStairs; }
+    }
+  }
+
+  // 보스 고정 배치 (한반도 가장 남쪽 land 가운데 — 부산 부근)
+  const bossType = BOSS_FLOORS[floor];
+  if (bossType) {
+    let bx = -1, by = -1;
+    for (let y = WORLD_ROWS - 2; y > Math.floor(WORLD_ROWS * 0.75); y--) {
+      const lands = [];
+      for (let x = 1; x < WORLD_COLS - 1; x++) {
+        if (grid[y][x] === "." || grid[y][x] === ">") lands.push(x);
+      }
+      if (lands.length > 0) {
+        bx = lands[Math.floor(lands.length / 2)];
+        by = y;
+        break;
+      }
+    }
+    if (bx >= 0) {
+      const m = MONSTERS[bossType];
+      entities.push({
+        kind: "monster", type: bossType, x: bx, y: by,
+        hp: m.hp, atk: m.atk, lastMove: 0, lastAttack: 0, isBoss: true
+      });
+    }
+  }
+
+  buildMinimapBg();
+  updateCamera();
+}
+function randomFloorTile() {
+  for (let t = 0; t < 400; t++) {
+    const x = Math.floor(Math.random() * WORLD_COLS);
+    const y = Math.floor(Math.random() * WORLD_ROWS);
+    if (grid[y][x] !== ".") continue;
+    if (Math.abs(x - player.x) + Math.abs(y - player.y) < 5) continue;
+    if (entities.some(e => e.x === x && e.y === y)) continue;
+    return { x, y };
+  }
+  return null;
+}
+function entityAt(x, y) {
+  return entities.find(e => e.x === x && e.y === y);
+}
+function tileAt(x, y) {
+  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return "#";
+  return grid[y][x];
+}
+function passable(x, y) {
+  const t = tileAt(x, y);
+  return t === "." || t === "D" || t === ">" || t === "f";
+}
+
+/* ═════════════ BFS 길찾기 ═════════════ */
+function findPath(sx, sy, tx, ty) {
+  if (sx === tx && sy === ty) return [];
+  const key = (x,y) => x + "," + y;
+  const came = new Map();
+  const q = [[sx, sy]];
+  const seen = new Set([key(sx, sy)]);
+  while (q.length) {
+    const [x, y] = q.shift();
+    if (x === tx && y === ty) {
+      const out = [];
+      let cur = key(x, y);
+      while (cur !== key(sx, sy)) {
+        const [cx, cy] = cur.split(",").map(Number);
+        out.unshift([cx, cy]);
+        cur = came.get(cur);
+      }
+      return out;
+    }
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (seen.has(k)) continue;
+      if (!passable(nx, ny)) continue;
+      // 다른 적이 막고 있으면 통과 X (단 목적지인 경우 OK)
+      if (!(nx === tx && ny === ty) && entities.some(e => e.kind === "monster" && e.x === nx && e.y === ny)) continue;
+      seen.add(k); came.set(k, key(x, y));
+      q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+
+/* ═════════════ 렌더 ═════════════ */
+const dungeonEl = document.getElementById("dungeon");
+const spritesEl = document.getElementById("sprites");
+dungeonEl.style.gridTemplateColumns = `repeat(${VIEW_COLS}, var(--tile))`;
+dungeonEl.style.gridTemplateRows    = `repeat(${VIEW_ROWS}, var(--tile))`;
+
+const TILE_PX = 38; // var(--tile)와 동일
+const tilesArr = [];
+
+function ensureTiles() {
+  if (tilesArr.length === VIEW_ROWS * VIEW_COLS) return;
+  tilesArr.forEach(t => t.remove());
+  tilesArr.length = 0;
+  for (let i = 0; i < VIEW_ROWS * VIEW_COLS; i++) {
+    const div = document.createElement("div");
+    div.className = "tile";
+    dungeonEl.insertBefore(div, spritesEl);
+    tilesArr.push(div);
+  }
+}
+
+function draw() {
+  updateCamera();
+  ensureTiles();
+  for (let vy = 0; vy < VIEW_ROWS; vy++) {
+    for (let vx = 0; vx < VIEW_COLS; vx++) {
+      const x = camX + vx, y = camY + vy;
+      const div = tilesArr[vy * VIEW_COLS + vx];
+      div.dataset.x = x; div.dataset.y = y;
+
+      let cls = "tile";
+      let html = "";
+      if (x < 0 || y < 0 || x >= WORLD_COLS || y >= WORLD_ROWS) {
+        cls = "tile wall";
+      } else {
+        const t = grid[y][x];
+        if (t === "#") cls = "tile wall";
+        else if (t === ">") { cls = "tile floor2"; html = "🪜"; }
+        else if (t === "D") { cls = "tile floor"; html = "🚪"; }
+        else if (t === "T") { cls = "tile grass"; html = "🌳"; }
+        else if (t === "~") { cls = "tile water"; html = "🌊"; }
+        else if (t === "R") { cls = "tile grass"; html = "🪨"; }
+        else if (t === "f") { cls = "tile grass"; html = "🌸"; }
+        else cls = "tile grass";
+      }
+      if (div.className !== cls) div.className = cls;
+      if (div._html !== html) {
+        div.innerHTML = html;
+        div._html = html;
+      }
+    }
+  }
+  syncSprites();
+  drawMinimap();
+}
+
+/* ── Sprite 시스템 ── */
+const sprites = new Map();
+let nextEid = 1;
+
+function spriteEnsure(key, emoji) {
+  let s = sprites.get(key);
+  if (s) return s;
+  const el = document.createElement("div");
+  el.className = "sprite";
+  el.style.transition = "none"; // 첫 위치 설정은 점프 (슬라이드 방지)
+  el.innerHTML = `<span class="anim">${emoji}</span>`;
+  spritesEl.appendChild(el);
+  s = { el, emoji, vx: null, vy: null };
+  sprites.set(key, s);
+  // 다음 frame에 transition 복원
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.style.transition = ""; }));
+  return s;
+}
+function spriteClearAll() {
+  for (const k of [...sprites.keys()]) spriteRemove(k);
+}
+function spriteUpdate(key, gx, gy, emoji) {
+  const s = spriteEnsure(key, emoji);
+  const vx = gx - camX, vy = gy - camY;
+  if (s.vx !== vx || s.vy !== vy) {
+    s.el.style.transform = `translate(${vx * TILE_PX}px, ${vy * TILE_PX}px)`;
+    s.vx = vx; s.vy = vy;
+  }
+  if (s.emoji !== emoji) {
+    s.el.querySelector(".anim").textContent = emoji;
+    s.emoji = emoji;
+  }
+  const offscreen = vx < -1 || vy < -1 || vx > VIEW_COLS || vy > VIEW_ROWS;
+  if (offscreen && s.el.style.visibility !== "hidden") s.el.style.visibility = "hidden";
+  else if (!offscreen && s.el.style.visibility === "hidden") s.el.style.visibility = "";
+}
+function spriteRemove(key) {
+  const s = sprites.get(key);
+  if (!s) return;
+  s.el.remove();
+  sprites.delete(key);
+}
+function syncSprites() {
+  const seen = new Set(["player"]);
+  spriteUpdate("player", player.x, player.y, "🧚");
+  for (const e of entities) {
+    if (!e._eid) e._eid = "e" + (nextEid++);
+    if (e.dying) { seen.add(e._eid); continue; } // 죽는 sprite는 위치 갱신 안 함
+    const vx = e.x - camX, vy = e.y - camY;
+    if (vx < -1 || vy < -1 || vx > VIEW_COLS || vy > VIEW_ROWS) continue; // viewport 밖은 sprite 안 만듦
+    seen.add(e._eid);
+    const emoji = e.kind === "monster" ? MONSTERS[e.type].emoji : ITEMS[e.itemKey].emoji;
+    spriteUpdate(e._eid, e.x, e.y, emoji);
+    const s = sprites.get(e._eid);
+    if (s) {
+      // 적 sprite는 mousedown 시점에 선택 (transition 중 mouseup이 어긋나도 안전)
+      if (e.kind === "monster" && !s._wired) {
+        s.el.classList.add("clickable");
+        s.el.addEventListener("mousedown", (ev) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          ensureAudio();
+          selectMonster(e);
+        });
+        s._wired = true;
+      }
+      const isTarget = (e === attackTarget);
+      if (isTarget !== s.el.classList.contains("targeted")) {
+        s.el.classList.toggle("targeted", isTarget);
+      }
+    }
+  }
+  for (const k of [...sprites.keys()]) {
+    if (!seen.has(k)) spriteRemove(k);
+  }
+}
+
+function selectMonster(ent) {
+  if (gameOver || !ent || ent.dying || !entities.includes(ent)) return;
+  const ddx = ent.x - player.x, ddy = ent.y - player.y;
+  if (Math.abs(ddx) + Math.abs(ddy) === 1) {
+    attackTarget = ent;
+    path = [];
+    return;
+  }
+  let bestPath = null;
+  for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+    const ax = ent.x + dx, ay = ent.y + dy;
+    if (!passable(ax, ay)) continue;
+    if (entities.some(o => o.kind === "monster" && !o.dying && o !== ent && o.x === ax && o.y === ay)) continue;
+    if (player.x === ax && player.y === ay) {
+      attackTarget = ent;
+      path = [];
+      return;
+    }
+    const p = findPath(player.x, player.y, ax, ay);
+    if (p && (!bestPath || p.length < bestPath.length)) bestPath = p;
+  }
+  if (bestPath) {
+    path = bestPath;
+    attackTarget = ent;
+  }
+}
+function spriteHit(key) {
+  const s = sprites.get(key);
+  if (!s) return;
+  s.el.classList.remove("hit");
+  void s.el.offsetWidth;
+  s.el.classList.add("hit");
+  setTimeout(() => s.el.classList.remove("hit"), 300);
+}
+function spriteJab(key, dx, dy) {
+  const s = sprites.get(key);
+  if (!s) return;
+  s.el.style.setProperty("--jx", (dx * 14) + "px");
+  s.el.style.setProperty("--jy", (dy * 14) + "px");
+  s.el.classList.remove("jab");
+  void s.el.offsetWidth;
+  s.el.classList.add("jab");
+  setTimeout(() => s.el.classList.remove("jab"), 240);
+}
+function spriteDie(key) {
+  const s = sprites.get(key);
+  if (s) s.el.classList.add("die");
+}
+
+/* ── 미니맵 ── */
+const minimapEl = document.getElementById("minimap");
+const minimapCtx = minimapEl.getContext("2d");
+let minimapBgCanvas = null;
+function buildMinimapBg() {
+  minimapBgCanvas = document.createElement("canvas");
+  minimapBgCanvas.width = WORLD_COLS;
+  minimapBgCanvas.height = WORLD_ROWS;
+  const ctx = minimapBgCanvas.getContext("2d");
+  ctx.fillStyle = "#a0d8f1"; // 바다
+  ctx.fillRect(0, 0, WORLD_COLS, WORLD_ROWS);
+  for (let y = 0; y < WORLD_ROWS; y++) {
+    for (let x = 0; x < WORLD_COLS; x++) {
+      const t = grid[y][x];
+      let c = null;
+      if (t === ".")      c = "#c8e8b8"; // 풀밭
+      else if (t === "T") c = "#5a8a4a"; // 숲
+      else if (t === "R") c = "#8a8a8a"; // 산/바위
+      else if (t === "f") c = "#d4f0a8"; // 꽃밭
+      else if (t === "~") c = "#7ec0ee"; // 강
+      else if (t === ">") c = "#fff099"; // 계단
+      if (c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
+    }
+  }
+}
+function drawMinimap() {
+  if (!grid || !minimapBgCanvas) return;
+  const ctx = minimapCtx;
+  ctx.drawImage(minimapBgCanvas, 0, 0);
+  // 보스 (빨간 점, 살짝 큰 사각형)
+  for (const e of entities) {
+    if (e.kind === "monster" && e.isBoss && !e.dying) {
+      ctx.fillStyle = "#ff0040";
+      ctx.fillRect(e.x - 1, e.y - 1, 3, 3);
+    }
+  }
+  // 현재 viewport 영역
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.lineWidth = 0.6;
+  ctx.strokeRect(camX + 0.3, camY + 0.3, VIEW_COLS - 0.6, VIEW_ROWS - 0.6);
+  // 플레이어 (분홍 점)
+  ctx.fillStyle = "#ff4d6d";
+  ctx.fillRect(player.x - 1, player.y - 1, 3, 3);
+}
+
+function updateStats() {
+  document.getElementById("s-atk").textContent = player.atk;
+  document.getElementById("s-def").textContent = player.def;
+  document.getElementById("s-lv").textContent = "Lv " + player.level;
+  document.getElementById("s-gold").textContent = player.gold;
+  document.getElementById("s-floor").textContent = "B" + floor;
+  document.getElementById("hp-bar").style.width = Math.max(0, player.hp/player.maxHp*100) + "%";
+  document.getElementById("hp-text").textContent = `${player.hp} / ${player.maxHp}`;
+  document.getElementById("xp-bar").style.width = Math.min(100, player.xp/player.xpNext*100) + "%";
+  renderInventory();
+  updateEquipment();
+}
+
+function updateEquipment() {
+  const wEl = document.getElementById("eq-weapon");
+  const aEl = document.getElementById("eq-armor");
+  const wContent = wEl.querySelector(".eq-content");
+  const aContent = aEl.querySelector(".eq-content");
+  if (equippedWeapon) {
+    const it = ITEMS[equippedWeapon];
+    wContent.textContent = `${it.emoji} ${it.name} +${it.atk}`;
+    wEl.classList.remove("empty");
+    wEl.title = "클릭 = 해제";
+  } else {
+    wContent.textContent = "없음";
+    wEl.classList.add("empty");
+    wEl.title = "";
+  }
+  if (equippedArmor) {
+    const it = ITEMS[equippedArmor];
+    aContent.textContent = `${it.emoji} ${it.name} +${it.def}`;
+    aEl.classList.remove("empty");
+    aEl.title = "클릭 = 해제";
+  } else {
+    aContent.textContent = "없음";
+    aEl.classList.add("empty");
+    aEl.title = "";
+  }
+}
+
+document.getElementById("eq-weapon").addEventListener("click", () => {
+  if (equippedWeapon) useItem(equippedWeapon); // 토글로 해제
+});
+document.getElementById("eq-armor").addEventListener("click", () => {
+  if (equippedArmor) useItem(equippedArmor);
+});
+
+function renderInventory() {
+  const el = document.getElementById("inv");
+  // inventory + 장착 상태가 변하지 않았으면 재생성 안 함 (click 이벤트 보존)
+  const sig = JSON.stringify({ inv: inventory, eq: [equippedWeapon, equippedArmor] });
+  if (el._sig === sig) return;
+  el._sig = sig;
+  el.innerHTML = "";
+  const slots = Object.entries(inventory).filter(([k,v]) => v > 0);
+  slots.forEach(([k, v]) => {
+    const it = ITEMS[k];
+    const s = document.createElement("div");
+    s.className = "inv-slot";
+    if (k === equippedWeapon || k === equippedArmor) s.classList.add("equipped");
+    s.innerHTML = `${it.emoji}<span class="qty">${v}</span>`;
+    s.title = it.name + (it.atk?` ATK+${it.atk}`:'') + (it.def?` DEF+${it.def}`:'') + (it.heal?` HEAL ${it.heal}`:'');
+    s.addEventListener("click", () => useItem(k));
+    el.appendChild(s);
+  });
+  // 빈 슬롯
+  for (let i = slots.length; i < 8; i++) {
+    const s = document.createElement("div");
+    s.className = "inv-slot empty";
+    el.appendChild(s);
+  }
+}
+
+function useItem(key) {
+  const it = ITEMS[key];
+  if (!inventory[key] || inventory[key] <= 0) return;
+  if (it.use === "heal") {
+    if (player.hp >= player.maxHp) { pushLog("info", "이미 HP가 가득해요!"); return; }
+    const heal = Math.min(it.heal, player.maxHp - player.hp);
+    player.hp += heal;
+    inventory[key]--;
+    pushLog("heal", `${it.emoji} ${it.name} 사용 +${heal} HP`);
+    floatText("heal", heal, player.x, player.y, "+");
+  } else if (it.use === "weapon") {
+    if (equippedWeapon === key) {
+      equippedWeapon = null;
+      pushLog("info", `${it.emoji} ${it.name} 해제`);
+    } else {
+      equippedWeapon = key;
+      pushLog("info", `${it.emoji} ${it.name} 장착! ATK +${it.atk}`);
+    }
+    recalcStats();
+  } else if (it.use === "armor") {
+    if (equippedArmor === key) {
+      equippedArmor = null;
+      pushLog("info", `${it.emoji} ${it.name} 해제`);
+    } else {
+      equippedArmor = key;
+      pushLog("info", `${it.emoji} ${it.name} 장착! DEF +${it.def}`);
+    }
+    recalcStats();
+  }
+  updateStats();
+}
+
+function recalcStats() {
+  player.atk = player.baseAtk + (equippedWeapon ? ITEMS[equippedWeapon].atk : 0);
+  player.def = (equippedArmor ? ITEMS[equippedArmor].def : 0);
+}
+
+function pushLog(cls, text) {
+  log.unshift({cls, text});
+  if (log.length > 30) log.pop();
+  document.getElementById("log").innerHTML = log.map(e => `<p class="${e.cls}">${e.text}</p>`).join("");
+}
+
+/* ── 사운드 (Web Audio 합성) ── */
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (e) { return; }
+  }
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+function playSwordSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  // 1) swoosh — bandpass된 화이트 노이즈가 hi→lo로 sweep
+  const dur = 0.18;
+  const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * dur), audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() - 0.5) * 2;
+  const noise = audioCtx.createBufferSource(); noise.buffer = buf;
+  const filt = audioCtx.createBiquadFilter();
+  filt.type = "bandpass"; filt.Q.value = 4;
+  filt.frequency.setValueAtTime(2400, t0);
+  filt.frequency.exponentialRampToValueAtTime(700, t0 + dur);
+  const ng = audioCtx.createGain();
+  ng.gain.setValueAtTime(0.0001, t0);
+  ng.gain.exponentialRampToValueAtTime(0.35, t0 + 0.02);
+  ng.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  noise.connect(filt); filt.connect(ng); ng.connect(audioCtx.destination);
+  noise.start(t0); noise.stop(t0 + dur);
+  // 2) sparkle — 무지개 arpeggio (D6, F#6, B6)
+  const chime = (freq, delay, len, vol) => {
+    const o = audioCtx.createOscillator();
+    o.type = "triangle"; o.frequency.value = freq;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0 + delay);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + delay + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + len);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0 + delay); o.stop(t0 + delay + len);
+  };
+  chime(1175, 0.00, 0.10, 0.18);
+  chime(1480, 0.03, 0.12, 0.16);
+  chime(1976, 0.06, 0.18, 0.14);
+}
+function playLevelUpSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  const note = (freq, delay, len, vol) => {
+    const o = audioCtx.createOscillator();
+    o.type = "triangle"; o.frequency.value = freq;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0 + delay);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + delay + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + len);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0 + delay); o.stop(t0 + delay + len);
+  };
+  // 화려한 fanfare: C5 → E5 → G5 → C6 길게
+  note(523,  0.00, 0.14, 0.20);
+  note(659,  0.10, 0.14, 0.20);
+  note(784,  0.20, 0.14, 0.22);
+  note(1046, 0.30, 0.45, 0.26);
+  note(1318, 0.30, 0.45, 0.18); // E6 화음
+}
+function showLevelUpAnim(level, hpUp, atkUp) {
+  const pop = document.createElement("div");
+  pop.className = "levelup-pop";
+  pop.innerHTML = `
+    <div class="lu-title">🎉 LEVEL UP!</div>
+    <div class="lu-sub">Lv <b>${level}</b> 달성! · HP +${hpUp} · ATK +${atkUp} · HP 완전 회복</div>
+  `;
+  // 주변에 sparkle emoji 흩뿌리기
+  const sparks = ["✨","⭐","🌟","💫","🎀"];
+  for (let i = 0; i < 12; i++) {
+    const s = document.createElement("div");
+    s.className = "lu-spark";
+    s.textContent = sparks[Math.floor(Math.random() * sparks.length)];
+    const angle = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+    const dist = 100 + Math.random() * 80;
+    s.style.setProperty("--sx", Math.cos(angle) * dist + "px");
+    s.style.setProperty("--sy", Math.sin(angle) * dist + "px");
+    s.style.animationDelay = (Math.random() * 0.15) + "s";
+    pop.appendChild(s);
+  }
+  document.body.appendChild(pop);
+  playLevelUpSound();
+  setTimeout(() => pop.remove(), 1800);
+}
+
+function playPickupSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  const note = (freq, delay, len, vol) => {
+    const o = audioCtx.createOscillator();
+    o.type = "sine"; o.frequency.value = freq;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(0.0001, t0 + delay);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + delay + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + len);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0 + delay); o.stop(t0 + delay + len);
+  };
+  // 발랄한 픽업: E6 → A6 → E7 빠른 상승
+  note(1318, 0.00, 0.10, 0.25); // E6
+  note(1760, 0.05, 0.12, 0.22); // A6
+  note(2637, 0.10, 0.18, 0.18); // E7
+}
+
+function floatText(cls, n, x, y, prefix = "") {
+  const vx = x - camX, vy = y - camY;
+  if (vx < 0 || vy < 0 || vx >= VIEW_COLS || vy >= VIEW_ROWS) return;
+  const d = document.createElement("div");
+  d.className = "dmg-float " + cls;
+  d.textContent = prefix + n;
+  d.style.left = (vx * TILE_PX + TILE_PX / 2) + "px";
+  d.style.top  = (vy * TILE_PX + TILE_PX * 0.3) + "px";
+  spritesEl.appendChild(d);
+  setTimeout(() => d.remove(), 900);
+}
+
+/* ═════════════ 게임 루프 ═════════════ */
+const PLAYER_MOVE_MS    = 640;  // 한 칸 이동 시간 (sprite transition과 일치)
+const PLAYER_ATTACK_MS  = 280;  // 공격 cooldown
+let lastPlayerMove = 0, lastPlayerAttack = 0;
+let attackTarget = null;        // 클릭한 공격 대상 (인접 도달 시 한 번 공격)
+
+function tick(now) {
+  if (gameOver) return;
+  // 1) 공격 타깃이 살아있는 한 추격 + 인접 시 자동 공격 (죽으면 자동 해제)
+  let attacked = false;
+  if (attackTarget) {
+    if (attackTarget.dying || !entities.includes(attackTarget)) {
+      attackTarget = null;
+    } else {
+      const tdx = attackTarget.x - player.x, tdy = attackTarget.y - player.y;
+      if (Math.abs(tdx) + Math.abs(tdy) === 1) {
+        // 인접 — 공격 (cooldown 따라 반복)
+        if (now - lastPlayerAttack >= PLAYER_ATTACK_MS) {
+          attackMonster(attackTarget);
+          lastPlayerAttack = now;
+        }
+        attacked = true; // 인접 동안 이동 정지
+      } else if (path.length === 0) {
+        // 적이 이동/도망 — 인접 칸까지 추격 path 재계산
+        let bestPath = null;
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const ax = attackTarget.x + dx, ay = attackTarget.y + dy;
+          if (!passable(ax, ay)) continue;
+          if (entities.some(o => o.kind === "monster" && !o.dying && o !== attackTarget && o.x === ax && o.y === ay)) continue;
+          if (player.x === ax && player.y === ay) { bestPath = []; break; }
+          const p = findPath(player.x, player.y, ax, ay);
+          if (p && (!bestPath || p.length < bestPath.length)) bestPath = p;
+        }
+        if (bestPath && bestPath.length > 0) path = bestPath;
+      }
+    }
+  }
+  // 2) 경로 따라 이동 (공격 중이 아닐 때만)
+  if (!attacked && path.length > 0 && now - lastPlayerMove >= PLAYER_MOVE_MS) {
+    const [nx, ny] = path[0];
+    // 다음 칸 검사 — 적 막혔으면 path 무효
+    const blocker = entityAt(nx, ny);
+    if (blocker && blocker.kind === "monster" && !blocker.dying) {
+      path = []; // 다음 tick에 자동 공격
+    } else if (!passable(nx, ny)) {
+      path = [];
+    } else {
+      player.x = nx; player.y = ny;
+      path.shift();
+      lastPlayerMove = now;
+      // 아이템 줍기
+      if (blocker && blocker.kind === "loot") {
+        pickLoot(blocker);
+        entities = entities.filter(e => e !== blocker);
+        spriteRemove(blocker._eid);
+      }
+      // 계단
+      if (tileAt(player.x, player.y) === ">") {
+        path = [];
+        nextFloor();
+      }
+    }
+  }
+  // 3) 몬스터 행동
+  for (const m of entities) {
+    if (m.kind !== "monster") continue;
+    if (m.dying) continue;
+    const def = MONSTERS[m.type];
+    const dx = player.x - m.x, dy = player.y - m.y;
+    const dist = Math.abs(dx) + Math.abs(dy);
+    // 인접 → 공격
+    if (dist === 1) {
+      if (now - m.lastAttack >= def.speed * 1.4) {
+        m.lastAttack = now;
+        spriteJab(m._eid, Math.sign(dx) || 0, Math.sign(dy) || 0);
+        spriteHit("player");
+        const dmgAmt = Math.max(1, def.atk - player.def);
+        player.hp -= dmgAmt;
+        floatText("dmg", dmgAmt, player.x, player.y, "-");
+        pushLog("dmg", `${def.emoji} ${def.name}의 공격! -${dmgAmt} HP`);
+        if (player.hp <= 0) {
+          player.hp = 0;
+          gameOver = true;
+          updateStats();
+          showModal("😢 GAME OVER", `B${floor}층에서 쓰러졌어요...<br>골드 💰${player.gold}`, "다시 시작");
+          return;
+        }
+      }
+      continue;
+    }
+    // 추격 또는 랜덤 이동
+    if (now - m.lastMove < def.speed) continue;
+    if (dist <= 7) {
+      const tries = Math.abs(dx) > Math.abs(dy)
+        ? [[Math.sign(dx),0], [0,Math.sign(dy||1)], [0,-Math.sign(dy||1)], [-Math.sign(dx),0]]
+        : [[0,Math.sign(dy)], [Math.sign(dx||1),0], [-Math.sign(dx||1),0], [0,-Math.sign(dy)]];
+      let moved = false;
+      for (const [tx, ty] of tries) {
+        const nx = m.x + tx, ny = m.y + ty;
+        if (!passable(nx, ny)) continue;
+        if (player.x === nx && player.y === ny) continue;
+        if (entities.some(o => o !== m && o.x === nx && o.y === ny)) continue;
+        m.x = nx; m.y = ny; moved = true; break;
+      }
+      if (moved) m.lastMove = now;
+    } else {
+      // 랜덤
+      if (Math.random() < 0.4) {
+        const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+        const [tx, ty] = dirs[Math.floor(Math.random()*4)];
+        const nx = m.x + tx, ny = m.y + ty;
+        if (passable(nx, ny) && !(player.x === nx && player.y === ny) &&
+            !entities.some(o => o !== m && o.x === nx && o.y === ny)) {
+          m.x = nx; m.y = ny; m.lastMove = now;
+        }
+      }
+    }
+  }
+  draw();
+  updateStats();
+  requestAnimationFrame(tick);
+}
+
+function attackMonster(m) {
+  if (m.dying) return;
+  const def = MONSTERS[m.type];
+  m.hp -= player.atk;
+  playSwordSound();
+  spriteJab("player", Math.sign(m.x - player.x) || 0, Math.sign(m.y - player.y) || 0);
+  spriteHit(m._eid);
+  floatText("dmg", player.atk, m.x, m.y, "-");
+  if (m.hp <= 0) {
+    m.dying = true;
+    pushLog("victory", `${def.emoji} ${def.name} 처치! +💰${def.gold} +🌟${def.xp}xp`);
+    player.gold += def.gold;
+    gainXp(def.xp);
+    const lootKey = Math.random() < 0.35 ? rollLoot(floor) : null;
+    spriteDie(m._eid);
+    const dropX = m.x, dropY = m.y;
+    setTimeout(() => {
+      entities = entities.filter(e => e !== m);
+      spriteRemove(m._eid);
+      if (lootKey) {
+        entities.push({ kind: "loot", itemKey: lootKey, x: dropX, y: dropY });
+        pushLog("info", `${ITEMS[lootKey].emoji} ${ITEMS[lootKey].name} 떨어졌어요!`);
+      }
+    }, 350);
+  } else {
+    pushLog("dmg", `${def.emoji} ${def.name}에게 -${player.atk} (${m.hp}/${def.hp})`);
+  }
+}
+
+function pickLoot(e) {
+  const it = ITEMS[e.itemKey];
+  inventory[e.itemKey] = (inventory[e.itemKey] || 0) + 1;
+  playPickupSound();
+  pushLog("gold", `${it.emoji} ${it.name} 획득!`);
+  // 자동 사용/장착 옵션은 일단 X. 인벤토리에서 클릭해 사용.
+}
+
+function gainXp(xp) {
+  player.xp += xp;
+  floatText("xp", xp, player.x, player.y, "+");
+  while (player.xp >= player.xpNext) {
+    player.xp -= player.xpNext;
+    levelUp();
+  }
+}
+function levelUp() {
+  player.level++;
+  const hpUp = 5 + player.level;
+  const atkUp = 1;
+  player.maxHp += hpUp; player.hp = player.maxHp;
+  player.baseAtk += atkUp;
+  recalcStats();
+  player.xpNext = Math.floor(player.xpNext * 1.5);
+  pushLog("victory", `🌟 LEVEL UP! Lv ${player.level} (HP +${hpUp}, ATK +${atkUp})`);
+  showLevelUpAnim(player.level, hpUp, atkUp);
+}
+
+function nextFloor() {
+  if (floor >= FLOOR_SPAWNS.length) {
+    gameOver = true;
+    showModal("🏆 클리어!", `별빛드래곤을 무찌르고 던전을 탈출했어요!<br>최종 Lv ${player.level} · 💰${player.gold}`, "다시 시작");
+    return;
+  }
+  floor++;
+  player.hp = player.maxHp;
+  pushLog("victory", `🪜 B${floor}층 진입!`);
+  attackTarget = null;
+  cameraInited = false;
+  spriteClearAll();
+  loadFloor();
+  draw();
+  updateStats();
+}
+
+/* 계단은 처음부터 마지막 방에 위치 */
+
+/* ═════════════ 입력 ═════════════ */
+// mousedown 시점에 sprite 위였는지 capture 단계에서 기록 — sprite click handler가
+// stopPropagation해도 capture는 먼저 실행되므로 정확
+let mouseDownOnSprite = false;
+dungeonEl.addEventListener("mousedown", (ev) => {
+  mouseDownOnSprite = !!ev.target.closest(".sprite.clickable");
+}, true);
+
+dungeonEl.addEventListener("click", (e) => {
+  if (mouseDownOnSprite) {
+    mouseDownOnSprite = false;
+    return; // sprite mousedown으로 이미 처리됨
+  }
+  ensureAudio();
+  if (gameOver) return;
+  const tile = e.target.closest(".tile");
+  if (!tile) return;
+  const tx = +tile.dataset.x, ty = +tile.dataset.y;
+  const t = tileAt(tx, ty);
+  if (t === "#") return;
+  // sprite 클릭은 sprite 자체 핸들러가 처리 (stopPropagation). 여기로 오면 빈 타일.
+  const ent = entityAt(tx, ty);
+  if (ent && ent.kind === "monster" && !ent.dying) {
+    selectMonster(ent);
+    return;
+  }
+  // 안전망: transition 중 sprite의 시각 위치와 게임 좌표가 어긋난 클릭을 흡수
+  // — 클릭 좌표 인접 1칸에 monster가 정확히 1마리만 있으면 그 적 선택
+  const adj = entities.filter(e =>
+    e.kind === "monster" && !e.dying &&
+    Math.abs(e.x - tx) + Math.abs(e.y - ty) === 1
+  );
+  if (adj.length === 1) {
+    selectMonster(adj[0]);
+    return;
+  }
+  // 빈 칸 또는 아이템 칸 → 이동 (공격 타깃 해제)
+  attackTarget = null;
+  const p = findPath(player.x, player.y, tx, ty);
+  if (p) path = p;
+});
+
+/* ═════════════ 모달 ═════════════ */
+const modalBg = document.getElementById("modal-bg");
+function showModal(title, text, btn) {
+  document.getElementById("modal-h").textContent = title;
+  document.getElementById("modal-p").innerHTML = text;
+  document.getElementById("modal-btn").textContent = btn;
+  modalBg.classList.add("on");
+}
+document.getElementById("modal-btn").addEventListener("click", () => {
+  modalBg.classList.remove("on");
+  if (gameOver) init();
+});
+
+/* ═════════════ 시작 ═════════════ */
+init();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
