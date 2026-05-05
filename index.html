@@ -23,8 +23,8 @@
     --wall:   #c9a9f0;
     --floor:  #fff8e7;
     --floor2: #ffe8d6;
-    /* 모바일 자동 축소: 화면 폭에 맞춰 16타일이 들어가도록 */
-    --tile:   clamp(20px, calc((100vw - 56px) / 16), 38px);
+    /* 화면 크기에 따라 dungeon이 가득 차도록 — 가로/세로 중 좁은 쪽 따라감 */
+    --tile:   clamp(20px, min(7.5vh, calc((100vw - 110px) / 16)), 96px);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -1033,7 +1033,7 @@ function init(loadData = null) {
   attackTarget = null;
   cameraInited = false;
   if (typeof spriteClearAll === "function") spriteClearAll();
-  loadFloor();
+  loadFloor({ keepPos: !!(loadData && loadData.player && loadData.player.x !== undefined) });
   if (loadData && loadData.player) {
     pushLog("info", `🌟 ${currentNick || "전사"}님 환영! Lv${player.level} · B${floor} 이어서 진행`);
   } else {
@@ -1044,22 +1044,33 @@ function init(loadData = null) {
   startTick();
 }
 
-function loadFloor() {
+function loadFloor(opts = {}) {
   const g = generateWorld();
   grid = g.grid;
   entities = [];
-  // 플레이어 시작: 한반도 한가운데 (서울 위치)
-  player.x = Math.floor(WORLD_COLS / 2);
-  player.y = Math.floor(WORLD_ROWS * 0.55);
-  // 시작 위치 주변 7x7 강제 풀밭 + 가운데 집 (안전 지대)
+  // home(집)은 항상 한반도 한가운데 (서울)
+  homeX = Math.floor(WORLD_COLS / 2);
+  homeY = Math.floor(WORLD_ROWS * 0.55);
+  // 플레이어 위치 — keepPos면 저장된 좌표 유지, 아니면 시작점(집)
+  if (!opts.keepPos) {
+    player.x = homeX;
+    player.y = homeY;
+  }
+  // 시작점 주변 7x7 강제 풀밭 + 가운데 집 (안전 지대)
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
-      const x = player.x + dx, y = player.y + dy;
+      const x = homeX + dx, y = homeY + dy;
       if (x > 0 && y > 0 && x < WORLD_COLS-1 && y < WORLD_ROWS-1) grid[y][x] = ".";
     }
   }
-  homeX = player.x; homeY = player.y;
   grid[homeY][homeX] = "H";
+  // keepPos면 player가 통과 불가 칸에 있는지 검증 — 위험하면 home으로 fallback
+  if (opts.keepPos) {
+    const t = grid[player.y]?.[player.x];
+    if (!t || t === "~" || t === "#" || t === "R") {
+      player.x = homeX; player.y = homeY;
+    }
+  }
   // 12지신 (용 제외) — 거리에 따라 종·tier 둘 다 약→강 점진 분포
   const idx = Math.min(floor - 1, FLOOR_TIER_RANGE.length - 1);
   const [tMin, tMax] = FLOOR_TIER_RANGE[idx];
@@ -2188,6 +2199,7 @@ function getSaveData() {
   return {
     nick: currentNick,
     player: {
+      x: player.x, y: player.y,           // 위치도 저장
       hp: player.hp, maxHp: player.maxHp,
       baseAtk: player.baseAtk, atk: player.atk, def: player.def,
       gold: player.gold, xp: player.xp, level: player.level, xpNext: player.xpNext,
