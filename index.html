@@ -470,6 +470,33 @@
     text-align: center; max-width: 600px;
   }
 
+  /* 전체화면 버튼 */
+  #fs-btn {
+    position: fixed;
+    top: 6px; right: 6px;
+    width: 36px; height: 36px;
+    background: white;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    font-size: 18px;
+    font-weight: 800;
+    cursor: pointer;
+    z-index: 50;
+    box-shadow: 0 2px 0 var(--ink);
+    font-family: inherit;
+    line-height: 1;
+    padding: 0;
+    color: var(--ink);
+  }
+  #fs-btn:hover { background: var(--cream); }
+  #fs-btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ink); }
+
+  /* fullscreen 모드: 타일 더 크게 */
+  :fullscreen { background: var(--cream); }
+  :fullscreen :root,
+  html:fullscreen,
+  body:fullscreen { --tile: clamp(28px, calc((100vh - 200px) / 12), 64px); }
+
   /* OAuth 로그인 버튼 */
   .oauth-btn {
     display: block; width: 100%;
@@ -605,6 +632,9 @@
   <button id="logout-btn">로그아웃</button>
 </div>
 
+<!-- 우상단 전체화면 토글 -->
+<button id="fs-btn" title="전체화면 (F11)" aria-label="전체화면">⛶</button>
+
 <h1>🌈 환희의 무지개 세상</h1>
 
 <div class="stats">
@@ -624,7 +654,7 @@
 </div>
 
 <div class="dungeon" id="dungeon">
-  <canvas class="minimap" id="minimap" width="60" height="120"></canvas>
+  <canvas class="minimap" id="minimap" width="120" height="240"></canvas>
   <div class="sprites" id="sprites"></div>
 </div>
 
@@ -649,8 +679,8 @@
 
 <script>
 /* ═════════════ 데이터 ═════════════ */
-// 한반도 형태 큰 월드 (60x120) — 세로 길게
-const WORLD_COLS = 60, WORLD_ROWS = 120;
+// 한반도 형태 큰 월드 (120x240 — 4배 면적)
+const WORLD_COLS = 120, WORLD_ROWS = 240;
 const VIEW_COLS = 16, VIEW_ROWS = 12;
 const COLS = WORLD_COLS, ROWS = WORLD_ROWS;
 
@@ -738,21 +768,21 @@ function generateWorld() {
     }
   }
   // 산맥 (백두대간 비유) — 동쪽 길게 R 군집
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 80; i++) {
     const y = 5 + Math.floor(Math.random() * (WORLD_ROWS - 10));
     const { r } = landBounds(y);
     const x = Math.max(1, r - 3 - Math.floor(Math.random() * 3));
     if (w[y][x] === ".") w[y][x] = "R";
     if (Math.random() < 0.6 && w[y]?.[x-1] === ".") w[y][x-1] = "R";
   }
-  // 강 (한강·낙동강 비유) — random walk으로 ~ 채움 (land 안에서)
-  randomWalk("~", 25, 8);
+  // 강 (한강·낙동강 비유) — random walk으로 ~ 채움
+  randomWalk("~", 40, 20);
   // 숲 군집 (한반도 곳곳)
-  randomWalk("T", 18, 30);
+  randomWalk("T", 25, 100);
   // 작은 돌 군집
-  randomWalk("R", 6, 15);
+  randomWalk("R", 8, 50);
   // 흩어진 풀·꽃
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 1600; i++) {
     const x = 1 + Math.floor(Math.random() * (WORLD_COLS-2));
     const y = 1 + Math.floor(Math.random() * (WORLD_ROWS-2));
     if (w[y][x] !== ".") continue;
@@ -801,7 +831,7 @@ const FLOOR_TIER_RANGE = [
   [3, 6], // B5: 초~보
   [4, 6], // B6: 파~보
 ];
-const SPAWN_COUNT = [40, 50, 60, 70, 80, 90];
+const SPAWN_COUNT = [120, 160, 200, 240, 280, 320]; // 4배 면적에 맞춰 약 3~4배
 
 // 보스: 층별 고정 위치 (random spawn 아님)
 const BOSS_FLOORS = { 6: "dragon" };
@@ -829,7 +859,7 @@ function pickWeightedTier(tMin, tMax) {
 // 가까이: tMin만 (가장 약한 색), 멀수록 tMax까지 점진 확장
 function pickTierByDistance(x, y, tMin, tMax) {
   const dist = Math.abs(x - player.x) + Math.abs(y - player.y);
-  const t = Math.max(0, Math.min(1, (dist - 5) / 55));   // 5~60칸 거리 → 0~1
+  const t = Math.max(0, Math.min(1, (dist - 10) / 110));   // 10~120칸 거리 → 0~1 (4배 맵)
   const dynMax = tMin + Math.round(t * (tMax - tMin));
   return pickWeightedTier(tMin, dynMax);
 }
@@ -843,8 +873,8 @@ const SPECIES_THREAT = [
 function pickSpeciesByDistance(x, y) {
   const dist = Math.abs(x - player.x) + Math.abs(y - player.y);
   let pool;
-  if (dist < 20)      pool = SPECIES_THREAT[0];
-  else if (dist < 40) pool = [...SPECIES_THREAT[0], ...SPECIES_THREAT[1]];
+  if (dist < 40)      pool = SPECIES_THREAT[0];
+  else if (dist < 80) pool = [...SPECIES_THREAT[0], ...SPECIES_THREAT[1]];
   else                pool = [...SPECIES_THREAT[0], ...SPECIES_THREAT[1], ...SPECIES_THREAT[2]];
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -2364,6 +2394,25 @@ window.addEventListener("beforeunload", saveGame);
 // 백그라운드 진입 시 저장 (모바일 대응)
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") saveGame();
+});
+
+/* ═════════════ 전체화면 토글 ═════════════ */
+document.getElementById("fs-btn").addEventListener("click", () => {
+  const root = document.documentElement;
+  if (!document.fullscreenElement) {
+    (root.requestFullscreen || root.webkitRequestFullscreen)?.call(root);
+  } else {
+    (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  }
+});
+// fullscreen 진입/종료 시 sprite 위치 재계산
+document.addEventListener("fullscreenchange", () => {
+  TILE_PX = readTilePx();
+  for (const s of sprites.values()) {
+    if (s.vx !== null && s.vy !== null) {
+      s.el.style.transform = `translate(${s.vx * TILE_PX}px, ${s.vy * TILE_PX}px)`;
+    }
+  }
 });
 
 /* ═════════════ 시작 — 자동 로그인 또는 로그인 모달 ═════════════ */
