@@ -707,12 +707,14 @@ function updateCamera() {
     camX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, camX));
     camY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, camY));
   }
-  // 카메라가 점프했으면 sprite transition을 한 프레임 꺼서 타일과 동기화
+  // 카메라가 점프했으면 sprite transition을 잠시 꺼서 타일과 동기화
+  // (이렇게 안 하면 loot 같은 정적 sprite가 카메라 따라 슬라이드해서 어색)
   if ((prevX !== camX || prevY !== camY) && typeof spritesEl !== "undefined" && spritesEl) {
     spritesEl.classList.add("nojitter");
-    requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (window._nojitterTimer) clearTimeout(window._nojitterTimer);
+    window._nojitterTimer = setTimeout(() => {
       spritesEl.classList.remove("nojitter");
-    }));
+    }, 80);
   }
 }
 
