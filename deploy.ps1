@@ -15,6 +15,7 @@ $nasHost = "192.168.123.110"
 $nasPort = 56822
 $nasPath = "/volume1/docker/dungeon_rpg"
 $files   = @("index.html", "docker-compose.yml", "test.html")
+$dirs    = @("oauth")  # 이 디렉토리들은 통째로 SCP -r 로 업로드
 
 Set-Location $projectDir
 
@@ -64,6 +65,18 @@ foreach ($f in $files) {
       $ok++
     } else {
       Write-Host "      FAIL $f (exit $LASTEXITCODE)" -ForegroundColor Red
+      $fail++
+    }
+  }
+}
+foreach ($d in $dirs) {
+  if (Test-Path $d) {
+    scp -O -P $nasPort -o StrictHostKeyChecking=no -r $d "${nasUser}@${nasHost}:${nasPath}/" 2>$null
+    if ($LASTEXITCODE -eq 0) {
+      Write-Host "      OK   $d/  (recursive)" -ForegroundColor Green
+      $ok++
+    } else {
+      Write-Host "      FAIL $d/ (exit $LASTEXITCODE)" -ForegroundColor Red
       $fail++
     }
   }
