@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"></script>
 <style>
   :root {
     --pink:   #ffb3c6;
@@ -586,7 +587,7 @@
     <h2>🌈 환희의 무지개 세상</h2>
     <p style="font-size: 14px; color: #6b5a72;">소셜로 시작</p>
     <button class="oauth-btn google" id="login-google-btn">🔵 구글로 시작</button>
-    <button class="oauth-btn kakao"  id="login-kakao-btn" disabled>🟡 카카오 (준비 중)</button>
+    <button class="oauth-btn kakao"  id="login-kakao-btn">🟡 카카오로 시작</button>
     <button class="oauth-btn naver"  id="login-naver-btn" disabled>🟢 네이버 (준비 중)</button>
     <p style="font-size: 13px; color: #888; margin: 12px 0 6px;">또는 닉네임으로</p>
     <input id="login-nick" type="text" placeholder="예: 무지개전사" maxlength="16"
@@ -2116,7 +2117,7 @@ window.addEventListener("resize", () => {
 const SAVE_PREFIX = "dungeon_rpg_save_v2_";
 const LAST_LOGIN_KEY = "dungeon_rpg_last_login";
 const GOOGLE_CLIENT_ID = "667387516965-t18bo3v0l3t7c808e334la145g1hlufl.apps.googleusercontent.com";
-const KAKAO_JS_KEY = ""; // 카카오 JS 키 받으면 채우기
+const KAKAO_JS_KEY = "df3e5f69dbc032a3f78fa806036c978a";
 const NAVER_CLIENT_ID = ""; // 네이버 Client ID 받으면 채우기
 let currentNick = null;     // 저장 슬롯 키 (구글이면 "google:sub", 닉네임이면 그 닉)
 let currentDisplay = null;  // 화면 표시명
@@ -2226,6 +2227,37 @@ window.addEventListener("message", (e) => {
 });
 
 document.getElementById("login-google-btn").addEventListener("click", loginWithGoogle);
+
+/* ── Kakao OAuth (SDK) ── */
+if (typeof Kakao !== "undefined" && KAKAO_JS_KEY && !Kakao.isInitialized()) {
+  Kakao.init(KAKAO_JS_KEY);
+}
+function loginWithKakao() {
+  if (typeof Kakao === "undefined") { alert("Kakao SDK 로드 실패"); return; }
+  if (!Kakao.isInitialized()) Kakao.init(KAKAO_JS_KEY);
+  Kakao.Auth.login({
+    scope: "profile_nickname",
+    success: function () {
+      Kakao.API.request({
+        url: "/v2/user/me",
+        success: function (res) {
+          const id = res.id;
+          const nick = (res.properties && res.properties.nickname)
+            || (res.kakao_account && res.kakao_account.profile && res.kakao_account.profile.nickname)
+            || "카카오유저";
+          enterGame("kakao:" + id, nick);
+        },
+        fail: function (err) { alert("카카오 사용자 조회 실패: " + JSON.stringify(err)); },
+      });
+    },
+    fail: function (err) {
+      if (err && err.error !== "access_denied") {
+        alert("카카오 로그인 실패: " + JSON.stringify(err));
+      }
+    },
+  });
+}
+document.getElementById("login-kakao-btn").addEventListener("click", loginWithKakao);
 function showLoginModal() {
   const bg = document.getElementById("login-modal-bg");
   bg.style.display = "flex";
