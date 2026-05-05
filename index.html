@@ -21,13 +21,15 @@
     --wall:   #c9a9f0;
     --floor:  #fff8e7;
     --floor2: #ffe8d6;
-    --tile:   38px;
+    /* 모바일 자동 축소: 화면 폭에 맞춰 16타일이 들어가도록 */
+    --tile:   clamp(20px, calc((100vw - 56px) / 16), 38px);
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; padding: 12px; min-height: 100vh;
+    margin: 0; padding: 8px; min-height: 100vh;
     font-family: "Jua", "Apple SD Gothic Neo", system-ui, sans-serif;
     color: var(--ink); font-size: 18px;
+    overflow-x: hidden;
     background:
       radial-gradient(circle at 15% 20%, #fff 0 60px, transparent 61px),
       radial-gradient(circle at 85% 30%, #fff 0 50px, transparent 51px),
@@ -466,6 +468,49 @@
     text-align: center; max-width: 600px;
   }
 
+  /* 사용자 태그 (로그인 후 우상단) */
+  .user-tag {
+    position: fixed;
+    top: 6px; left: 6px;
+    background: white;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    padding: 2px 6px 2px 12px;
+    font-size: 13px; font-weight: 800;
+    display: flex; align-items: center; gap: 6px;
+    z-index: 50;
+    box-shadow: 0 2px 0 var(--ink);
+  }
+  .user-tag button {
+    background: var(--pink2);
+    border: none;
+    color: white;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  /* 모바일 최적화 */
+  @media (max-width: 480px) {
+    body { font-size: 15px; gap: 6px; }
+    h1   { font-size: 22px; margin: 4px 0; }
+    .stats { gap: 6px; }
+    .stat  { padding: 3px 10px; font-size: 13px; }
+    .stat b { font-size: 15px; }
+    .hp-bar-wrap { height: 20px; }
+    .hp-text { font-size: 12px; }
+    .minimap { width: 56px; height: 112px; top: 4px; right: 4px; }
+    .equipment { font-size: 12px; padding: 4px 10px; gap: 8px; }
+    .eq-slot .eq-label { font-size: 14px; }
+    .eq-slot .eq-content { font-size: 11px; }
+    .inv-slot { width: 40px; height: 40px; font-size: 22px; }
+    .log { height: 60px; font-size: 13px; padding: 4px 8px; }
+    .help { font-size: 11px; }
+  }
+
   /* ───── 레벨업 애니메이션 (모달 대신) ───── */
   .levelup-pop {
     position: fixed;
@@ -517,6 +562,24 @@
 </style>
 </head>
 <body>
+
+<!-- 로그인 모달 (페이지 로드 시 또는 로그아웃 시 표시) -->
+<div class="modal-bg" id="login-modal-bg">
+  <div class="modal" style="max-width: 320px;">
+    <h2>🌈 환희의 무지개 세상</h2>
+    <p>닉네임을 입력해주세요</p>
+    <input id="login-nick" type="text" placeholder="예: 무지개전사" maxlength="16"
+      style="width: 100%; padding: 8px; font-size: 18px; border: 2px solid var(--ink); border-radius: 8px; font-family: inherit; box-sizing: border-box; margin: 8px 0; text-align: center;">
+    <button id="login-btn">시작</button>
+    <p style="font-size: 11px; color: #888; margin-top: 10px;">진행 상황은 이 브라우저에 자동 저장됩니다</p>
+  </div>
+</div>
+
+<!-- 우상단 사용자 태그 -->
+<div class="user-tag" id="user-tag" style="display: none;">
+  <span id="user-nick"></span>
+  <button id="logout-btn">로그아웃</button>
+</div>
 
 <h1>🌈 환희의 무지개 세상</h1>
 
@@ -892,22 +955,36 @@ let inventory = {};
 let equippedWeapon = null, equippedArmor = null;
 let enchantLevels = {}; // { sword_red: 3, shield_yellow: 1 } — 등급 키별 강화 레벨
 
-function init() {
-  floor = 1; gameOver = false; log = [];
-  player = {
-    x: 1, y: 1, hp: 20, maxHp: 20,
-    baseAtk: 3, atk: 3, def: 0,
-    gold: 0, xp: 0, level: 1, xpNext: 10
-  };
-  inventory = { potion: 2 };
-  equippedWeapon = null; equippedArmor = null;
-  enchantLevels = {};
+function init(loadData = null) {
+  gameOver = false; log = [];
+  if (loadData && loadData.player) {
+    player = { x: 1, y: 1, ...loadData.player };
+    floor = loadData.floor || 1;
+    inventory = loadData.inventory || { potion: 2 };
+    equippedWeapon = loadData.equippedWeapon || null;
+    equippedArmor = loadData.equippedArmor || null;
+    enchantLevels = loadData.enchantLevels || {};
+  } else {
+    player = {
+      x: 1, y: 1, hp: 20, maxHp: 20,
+      baseAtk: 3, atk: 3, def: 0,
+      gold: 0, xp: 0, level: 1, xpNext: 10
+    };
+    floor = 1;
+    inventory = { potion: 2 };
+    equippedWeapon = null; equippedArmor = null;
+    enchantLevels = {};
+  }
   path = [];
   attackTarget = null;
   cameraInited = false;
   if (typeof spriteClearAll === "function") spriteClearAll();
   loadFloor();
-  pushLog("info", "🧚 모험 시작! 적을 클릭하면 자동으로 공격해요.");
+  if (loadData && loadData.player) {
+    pushLog("info", `🌟 ${currentNick || "전사"}님 환영! Lv${player.level} · B${floor} 이어서 진행`);
+  } else {
+    pushLog("info", `🧚 ${currentNick || "전사"}님 모험 시작!`);
+  }
   draw();
   updateStats();
   startTick();
@@ -1046,7 +1123,12 @@ const spritesEl = document.getElementById("sprites");
 dungeonEl.style.gridTemplateColumns = `repeat(${VIEW_COLS}, var(--tile))`;
 dungeonEl.style.gridTemplateRows    = `repeat(${VIEW_ROWS}, var(--tile))`;
 
-const TILE_PX = 38; // var(--tile)와 동일
+// var(--tile) 픽셀값을 동적으로 — 모바일에서 줄어듦
+function readTilePx() {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--tile');
+  return parseFloat(v) || 38;
+}
+let TILE_PX = readTilePx();
 const tilesArr = [];
 
 function ensureTiles() {
@@ -1121,9 +1203,9 @@ function spriteClearAll() {
 function spriteUpdate(key, gx, gy, emoji) {
   const s = spriteEnsure(key, emoji);
   const vx = gx - camX, vy = gy - camY;
-  if (s.vx !== vx || s.vy !== vy) {
+  if (s.vx !== vx || s.vy !== vy || s._tile !== TILE_PX) {
     s.el.style.transform = `translate(${vx * TILE_PX}px, ${vy * TILE_PX}px)`;
-    s.vx = vx; s.vy = vy;
+    s.vx = vx; s.vy = vy; s._tile = TILE_PX;
   }
   if (s.emoji !== emoji) {
     s.el.querySelector(".anim").textContent = emoji;
@@ -1388,6 +1470,7 @@ function updateStats() {
   document.getElementById("xp-bar").style.width = Math.min(100, player.xp/player.xpNext*100) + "%";
   renderInventory();
   updateEquipment();
+  if (typeof saveSoon === "function") saveSoon(); // 자동 저장 (800ms debounced)
 }
 
 function updateEquipment() {
@@ -1855,10 +1938,13 @@ function attackMonster(m) {
   }
   m.hp -= dmg;
   m.aggro = true; // 맞으면 본인은 무조건 분노
-  // 잡식: 같은 종이 공격받으면 동족 전부 분노
+  // 잡식: 동족이 플레이어를 시야(7칸) 안에 두고 있을 때만 분노 전염
   if (m.diet === "omnivore") {
+    const SIGHT = 7;
     for (const e of entities) {
-      if (e.kind === "monster" && e.type === m.type && !e.dying) e.aggro = true;
+      if (e.kind !== "monster" || e.type !== m.type || e.dying) continue;
+      const d = Math.abs(player.x - e.x) + Math.abs(player.y - e.y);
+      if (d <= SIGHT) e.aggro = true;
     }
   }
   playSwordSound();
@@ -1994,8 +2080,107 @@ document.getElementById("modal-btn").addEventListener("click", () => {
   if (gameOver) init();
 });
 
-/* ═════════════ 시작 ═════════════ */
-init();
+/* ═════════════ 리사이즈 — 모바일 회전·창 크기 변경 대응 ═════════════ */
+window.addEventListener("resize", () => {
+  TILE_PX = readTilePx();
+  // 모든 sprite 위치 즉시 재배치
+  for (const s of sprites.values()) {
+    if (s.vx !== null && s.vy !== null) {
+      s.el.style.transform = `translate(${s.vx * TILE_PX}px, ${s.vy * TILE_PX}px)`;
+    }
+  }
+});
+
+/* ═════════════ 로그인 + 진행 상황 저장 ═════════════ */
+const SAVE_PREFIX = "dungeon_rpg_save_v2_";
+const LAST_NICK_KEY = "dungeon_rpg_last_nick";
+let currentNick = null;
+let saveDebounce = null;
+
+function getSaveData() {
+  return {
+    nick: currentNick,
+    player: {
+      hp: player.hp, maxHp: player.maxHp,
+      baseAtk: player.baseAtk, atk: player.atk, def: player.def,
+      gold: player.gold, xp: player.xp, level: player.level, xpNext: player.xpNext,
+    },
+    floor,
+    inventory: { ...inventory },
+    equippedWeapon, equippedArmor,
+    enchantLevels: { ...enchantLevels },
+    timestamp: Date.now(),
+  };
+}
+function saveGame() {
+  if (!currentNick) return;
+  try {
+    localStorage.setItem(SAVE_PREFIX + currentNick, JSON.stringify(getSaveData()));
+    localStorage.setItem(LAST_NICK_KEY, currentNick);
+  } catch (e) { console.warn("save failed", e); }
+}
+function saveSoon() {
+  if (saveDebounce) clearTimeout(saveDebounce);
+  saveDebounce = setTimeout(saveGame, 800);
+}
+function loadGameForNick(nick) {
+  try {
+    const raw = localStorage.getItem(SAVE_PREFIX + nick);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function clearSaveForNick(nick) {
+  localStorage.removeItem(SAVE_PREFIX + nick);
+}
+function startGameWithNick(nick) {
+  nick = (nick || "").trim() || "익명전사";
+  currentNick = nick;
+  document.getElementById("user-nick").textContent = "🧚 " + nick;
+  document.getElementById("user-tag").style.display = "flex";
+  document.getElementById("login-modal-bg").classList.remove("on");
+  document.getElementById("login-modal-bg").style.display = "none";
+  const saved = loadGameForNick(nick);
+  init(saved);
+  saveGame();
+}
+function showLoginModal() {
+  const bg = document.getElementById("login-modal-bg");
+  bg.style.display = "flex";
+  setTimeout(() => document.getElementById("login-nick").focus(), 50);
+}
+
+// 로그인 버튼 / Enter 키
+document.getElementById("login-btn").addEventListener("click", () => {
+  const v = document.getElementById("login-nick").value;
+  startGameWithNick(v);
+});
+document.getElementById("login-nick").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") document.getElementById("login-btn").click();
+});
+// 로그아웃
+document.getElementById("logout-btn").addEventListener("click", () => {
+  saveGame();
+  currentNick = null;
+  localStorage.removeItem(LAST_NICK_KEY);
+  gameOver = true;
+  tickRunning = false;
+  document.getElementById("user-tag").style.display = "none";
+  showLoginModal();
+});
+// 페이지 종료 시 마지막 저장
+window.addEventListener("beforeunload", saveGame);
+// 백그라운드 진입 시 저장 (모바일 대응)
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") saveGame();
+});
+
+/* ═════════════ 시작 — 자동 로그인 또는 닉네임 입력 ═════════════ */
+const lastNick = localStorage.getItem(LAST_NICK_KEY);
+if (lastNick) {
+  startGameWithNick(lastNick);
+} else {
+  showLoginModal();
+}
 </script>
 </body>
 </html>
