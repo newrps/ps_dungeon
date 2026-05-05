@@ -143,14 +143,16 @@
     z-index: 2;
     transform-origin: 50% 80%;
   }
-  /* 무기: 오른손 — 살짝 기울여서 들고 있는 느낌 */
+  /* 무기: 오른손 — 살짝 기울여서 들고 있는 느낌. 방패보다 앞으로 */
   .equip-weapon {
     right: 2px;
+    z-index: 3;
     animation: bobWeapon 1.4s ease-in-out infinite;
   }
   /* 방패: 왼손 — 약간 옆으로 기울 */
   .equip-armor {
     left: 2px;
+    z-index: 2;
     animation: bobArmor 1.4s ease-in-out infinite;
   }
   @keyframes bobWeapon {
