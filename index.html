@@ -468,6 +468,23 @@
     text-align: center; max-width: 600px;
   }
 
+  /* OAuth 로그인 버튼 */
+  .oauth-btn {
+    display: block; width: 100%;
+    padding: 10px; margin: 5px 0;
+    border: 2px solid var(--ink); border-radius: 12px;
+    font-family: inherit; font-weight: 800; font-size: 15px;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--ink);
+    transition: transform 0.08s;
+  }
+  .oauth-btn:hover:not(:disabled) { transform: translateY(-1px); }
+  .oauth-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+  .oauth-btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: 0 2px 0 var(--ink); }
+  .oauth-btn.google { background: #fff;    color: #4285F4; }
+  .oauth-btn.kakao  { background: #FEE500; color: #3a1d1d; }
+  .oauth-btn.naver  { background: #03C75A; color: #fff; }
+
   /* 사용자 태그 (로그인 후 우상단) */
   .user-tag {
     position: fixed;
@@ -563,15 +580,19 @@
 </head>
 <body>
 
-<!-- 로그인 모달 (페이지 로드 시 또는 로그아웃 시 표시) -->
+<!-- 로그인 모달 -->
 <div class="modal-bg" id="login-modal-bg">
-  <div class="modal" style="max-width: 320px;">
+  <div class="modal" style="max-width: 340px;">
     <h2>🌈 환희의 무지개 세상</h2>
-    <p>닉네임을 입력해주세요</p>
+    <p style="font-size: 14px; color: #6b5a72;">소셜로 시작</p>
+    <button class="oauth-btn google" id="login-google-btn">🔵 구글로 시작</button>
+    <button class="oauth-btn kakao"  id="login-kakao-btn" disabled>🟡 카카오 (준비 중)</button>
+    <button class="oauth-btn naver"  id="login-naver-btn" disabled>🟢 네이버 (준비 중)</button>
+    <p style="font-size: 13px; color: #888; margin: 12px 0 6px;">또는 닉네임으로</p>
     <input id="login-nick" type="text" placeholder="예: 무지개전사" maxlength="16"
-      style="width: 100%; padding: 8px; font-size: 18px; border: 2px solid var(--ink); border-radius: 8px; font-family: inherit; box-sizing: border-box; margin: 8px 0; text-align: center;">
+      style="width: 100%; padding: 8px; font-size: 16px; border: 2px solid var(--ink); border-radius: 8px; font-family: inherit; box-sizing: border-box; margin: 4px 0 8px; text-align: center;">
     <button id="login-btn">시작</button>
-    <p style="font-size: 11px; color: #888; margin-top: 10px;">진행 상황은 이 브라우저에 자동 저장됩니다</p>
+    <p style="font-size: 11px; color: #888; margin-top: 10px;">진행 상황은 자동 저장됩니다</p>
   </div>
 </div>
 
@@ -2093,8 +2114,12 @@ window.addEventListener("resize", () => {
 
 /* ═════════════ 로그인 + 진행 상황 저장 ═════════════ */
 const SAVE_PREFIX = "dungeon_rpg_save_v2_";
-const LAST_NICK_KEY = "dungeon_rpg_last_nick";
-let currentNick = null;
+const LAST_LOGIN_KEY = "dungeon_rpg_last_login";
+const GOOGLE_CLIENT_ID = "667387516965-t18bo3v0l3t7c808e334la145g1hlufl.apps.googleusercontent.com";
+const KAKAO_JS_KEY = ""; // 카카오 JS 키 받으면 채우기
+const NAVER_CLIENT_ID = ""; // 네이버 Client ID 받으면 채우기
+let currentNick = null;     // 저장 슬롯 키 (구글이면 "google:sub", 닉네임이면 그 닉)
+let currentDisplay = null;  // 화면 표시명
 let saveDebounce = null;
 
 function getSaveData() {
@@ -2116,7 +2141,9 @@ function saveGame() {
   if (!currentNick) return;
   try {
     localStorage.setItem(SAVE_PREFIX + currentNick, JSON.stringify(getSaveData()));
-    localStorage.setItem(LAST_NICK_KEY, currentNick);
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({
+      nick: currentNick, display: currentDisplay
+    }));
   } catch (e) { console.warn("save failed", e); }
 }
 function saveSoon() {
@@ -2134,15 +2161,71 @@ function clearSaveForNick(nick) {
 }
 function startGameWithNick(nick) {
   nick = (nick || "").trim() || "익명전사";
-  currentNick = nick;
-  document.getElementById("user-nick").textContent = "🧚 " + nick;
+  enterGame(nick, nick);
+}
+function enterGame(saveKey, displayName) {
+  currentNick = saveKey;
+  currentDisplay = displayName;
+  document.getElementById("user-nick").textContent = "🧚 " + displayName;
   document.getElementById("user-tag").style.display = "flex";
   document.getElementById("login-modal-bg").classList.remove("on");
   document.getElementById("login-modal-bg").style.display = "none";
-  const saved = loadGameForNick(nick);
+  const saved = loadGameForNick(saveKey);
   init(saved);
   saveGame();
 }
+
+/* ── Google OAuth (Implicit flow) ── */
+function loginWithGoogle() {
+  if (!GOOGLE_CLIENT_ID) { alert("구글 Client ID 미설정"); return; }
+  const redirectUri = window.location.origin + "/oauth/google.html";
+  const state = Math.random().toString(36).slice(2);
+  sessionStorage.setItem("google_oauth_state", state);
+  const url = "https://accounts.google.com/o/oauth2/v2/auth"
+    + "?client_id=" + encodeURIComponent(GOOGLE_CLIENT_ID)
+    + "&redirect_uri=" + encodeURIComponent(redirectUri)
+    + "&response_type=token"
+    + "&scope=" + encodeURIComponent("openid email profile")
+    + "&state=" + state
+    + "&prompt=select_account";
+  const w = 500, h = 620;
+  const left = (screen.width - w) / 2, top = (screen.height - h) / 2;
+  window.open(url, "google-login", `width=${w},height=${h},left=${left},top=${top}`);
+}
+async function handleGoogleToken(token) {
+  try {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { Authorization: "Bearer " + token }
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const u = await res.json();
+    const display = u.name || u.email?.split("@")[0] || "구글유저";
+    const saveKey = "google:" + u.sub;
+    enterGame(saveKey, display);
+  } catch (e) {
+    alert("구글 로그인 처리 실패: " + e.message);
+  }
+}
+
+// OAuth callback popup → 부모 메시지 수신
+window.addEventListener("message", (e) => {
+  if (e.origin !== window.location.origin) return;
+  const data = e.data;
+  if (!data || data.type !== "oauth-callback") return;
+  if (data.error) { alert("로그인 실패: " + data.error); return; }
+  if (data.provider === "google") {
+    const expected = sessionStorage.getItem("google_oauth_state");
+    if (data.state && expected && data.state !== expected) {
+      alert("state 불일치 — 보안상 거부");
+      return;
+    }
+    sessionStorage.removeItem("google_oauth_state");
+    if (data.token) handleGoogleToken(data.token);
+  }
+  // kakao/naver는 키 받으면 추가
+});
+
+document.getElementById("login-google-btn").addEventListener("click", loginWithGoogle);
 function showLoginModal() {
   const bg = document.getElementById("login-modal-bg");
   bg.style.display = "flex";
@@ -2161,7 +2244,8 @@ document.getElementById("login-nick").addEventListener("keydown", (e) => {
 document.getElementById("logout-btn").addEventListener("click", () => {
   saveGame();
   currentNick = null;
-  localStorage.removeItem(LAST_NICK_KEY);
+  currentDisplay = null;
+  localStorage.removeItem(LAST_LOGIN_KEY);
   gameOver = true;
   tickRunning = false;
   document.getElementById("user-tag").style.display = "none";
@@ -2174,13 +2258,30 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") saveGame();
 });
 
-/* ═════════════ 시작 — 자동 로그인 또는 닉네임 입력 ═════════════ */
-const lastNick = localStorage.getItem(LAST_NICK_KEY);
-if (lastNick) {
-  startGameWithNick(lastNick);
-} else {
+/* ═════════════ 시작 — 자동 로그인 또는 로그인 모달 ═════════════ */
+(function autoLogin() {
+  // 새 탭에서 OAuth pending 데이터가 있으면 그걸로 로그인
+  const pending = localStorage.getItem("oauth_pending");
+  if (pending) {
+    try {
+      const p = JSON.parse(pending);
+      localStorage.removeItem("oauth_pending");
+      if (p.provider === "google" && p.token) {
+        handleGoogleToken(p.token);
+        return;
+      }
+    } catch(e) {}
+  }
+  // 마지막 로그인 정보로 자동 진입
+  const last = localStorage.getItem(LAST_LOGIN_KEY);
+  if (last) {
+    try {
+      const { nick, display } = JSON.parse(last);
+      if (nick) { enterGame(nick, display || nick); return; }
+    } catch(e) {}
+  }
   showLoginModal();
-}
+})();
 </script>
 </body>
 </html>
