@@ -1861,6 +1861,12 @@ function startTick() {
 
 function tick(now) {
   if (gameOver) { tickRunning = false; return; }
+  // 0-z) 플레이어가 통과 불가 칸(물·바위·벽) 위에 있으면 집으로 안전 이동
+  if (!passable(player.x, player.y)) {
+    player.x = homeX; player.y = homeY;
+    path = []; attackTarget = null;
+    pushLog("info", "🏠 길을 잃어 집으로 돌아왔어요");
+  }
   // 0-a) 플레이어 발 밑에 loot이 있으면 즉시 픽업
   //      (몹 죽인 자리에 떨어진 loot이 이미 그 자리 위에 있는 경우)
   const lootHere = entities.find(e => e.kind === "loot" && e.x === player.x && e.y === player.y);
