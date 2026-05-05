@@ -2145,8 +2145,26 @@ dungeonEl.addEventListener("click", (e) => {
     selectMonster(ent);
     return;
   }
-  // 안전망: transition 중 sprite의 시각 위치와 게임 좌표가 어긋난 클릭을 흡수
-  // — 클릭 좌표 인접 1칸에 monster가 정확히 1마리만 있으면 그 적 선택
+  if (ent && ent.kind === "loot") {
+    // loot 정확히 클릭 — 그쪽으로 path
+    attackTarget = null;
+    const p = findPath(player.x, player.y, tx, ty);
+    if (p) path = p;
+    return;
+  }
+  // 안전망 1: 클릭 옆 1칸에 loot이 정확히 1개 있으면 그 loot으로 path
+  // (sprite hitbox가 cell보다 커서 가장자리 클릭이 옆 tile에 떨어지는 보정)
+  const adjLoot = entities.filter(e =>
+    e.kind === "loot" && Math.abs(e.x - tx) + Math.abs(e.y - ty) === 1
+  );
+  if (adjLoot.length === 1) {
+    attackTarget = null;
+    const lootE = adjLoot[0];
+    const p = findPath(player.x, player.y, lootE.x, lootE.y);
+    if (p) path = p;
+    return;
+  }
+  // 안전망 2: 클릭 옆 1칸에 monster가 정확히 1마리면 그 적 선택
   const adj = entities.filter(e =>
     e.kind === "monster" && !e.dying &&
     Math.abs(e.x - tx) + Math.abs(e.y - ty) === 1
@@ -2155,7 +2173,7 @@ dungeonEl.addEventListener("click", (e) => {
     selectMonster(adj[0]);
     return;
   }
-  // 빈 칸 또는 아이템 칸 → 이동 (공격 타깃 해제)
+  // 빈 칸 → 이동
   attackTarget = null;
   const p = findPath(player.x, player.y, tx, ty);
   if (p) path = p;
