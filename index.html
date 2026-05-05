@@ -102,6 +102,9 @@
     background-size: 12px 12px;
     animation: ripple 2s linear infinite;
   }
+  .tile.home   { background: var(--cream);
+    box-shadow: inset 0 0 0 2px var(--pink2);
+  }
   @keyframes ripple { 0%{background-position:0 0;} 100%{background-position:12px 12px;} }
 
   /* ───── Sprite 레이어 (플레이어/몬스터/루팅) ───── */
@@ -126,6 +129,120 @@
   }
   .sprites.nojitter .sprite { transition: none; }
 
+  /* 플레이어 장착 — 캐릭터가 손에 든 모양 */
+  .equip-weapon, .equip-armor {
+    position: absolute;
+    bottom: 6px;
+    font-size: calc(var(--tile) * 0.7);
+    line-height: 1;
+    pointer-events: none;
+    z-index: 2;
+    transform-origin: 50% 80%;
+  }
+  /* 무기: 오른손 — 살짝 기울여서 들고 있는 느낌 */
+  .equip-weapon {
+    right: 2px;
+    animation: bobWeapon 1.4s ease-in-out infinite;
+  }
+  /* 방패: 왼손 — 약간 옆으로 기울 */
+  .equip-armor {
+    left: 2px;
+    animation: bobArmor 1.4s ease-in-out infinite;
+  }
+  @keyframes bobWeapon {
+    0%, 100% { transform: translateY(-2px) rotate(28deg); }
+    50%      { transform: translateY(2px)  rotate(28deg); }
+  }
+  @keyframes bobArmor {
+    0%, 100% { transform: translateY(-2px) rotate(-12deg); }
+    50%      { transform: translateY(2px)  rotate(-12deg); }
+  }
+  .equip-weapon[data-tier="red"],    .equip-armor[data-tier="red"]    { filter: drop-shadow(0 0 5px #ff3030); }
+  .equip-weapon[data-tier="orange"], .equip-armor[data-tier="orange"] { filter: drop-shadow(0 0 5px #ff8c00); }
+  .equip-weapon[data-tier="yellow"], .equip-armor[data-tier="yellow"] { filter: drop-shadow(0 0 5px #fde047); }
+  .equip-weapon[data-tier="green"],  .equip-armor[data-tier="green"]  { filter: drop-shadow(0 0 5px #22c55e); }
+  .equip-weapon[data-tier="blue"],   .equip-armor[data-tier="blue"]   { filter: drop-shadow(0 0 6px #3b82f6); }
+  .equip-weapon[data-tier="indigo"], .equip-armor[data-tier="indigo"] { filter: drop-shadow(0 0 6px #6366f1); }
+  .equip-weapon[data-tier="purple"], .equip-armor[data-tier="purple"] {
+    filter: drop-shadow(0 0 8px #a855f7) drop-shadow(0 0 3px #fff);
+  }
+  .equip-weapon[data-tier="rainbow"] {
+    animation: bobWeapon 1.4s ease-in-out infinite, rainbowGlow 2s linear infinite;
+  }
+  .equip-armor[data-tier="rainbow"] {
+    animation: bobArmor 1.4s ease-in-out infinite, rainbowGlow 2s linear infinite;
+  }
+  /* 공격 시 무기 큰 호로 휘두르기 — 머리 위 → 발 앞까지 */
+  .sprite.jab > .equip-weapon {
+    animation: weaponSwing 0.32s ease-out;
+  }
+  @keyframes weaponSwing {
+    0%   { transform: rotate(28deg)  scale(1); }
+    20%  { transform: rotate(-110deg) scale(1.05); }   /* 머리 위로 */
+    60%  { transform: rotate(95deg) scale(1.18); filter: brightness(1.4); } /* 호 그리며 휘두름 */
+    100% { transform: rotate(28deg)  scale(1); }
+  }
+  /* 타격 임팩트 — tier 높을수록 화려 */
+  .impact-flash {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 12px; height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 50%;
+    pointer-events: none;
+    background: var(--impact-color, #fff);
+    animation: impactFlash 0.4s ease-out forwards;
+  }
+  @keyframes impactFlash {
+    0%   { transform: scale(0.5); opacity: 1; box-shadow: 0 0 0 0 var(--impact-color, #fff); }
+    100% { transform: scale(3.5); opacity: 0; box-shadow: 0 0 30px 12px var(--impact-color, #fff); }
+  }
+  .impact-flash.tier-rainbow {
+    background: white;
+    animation: impactRainbow 0.55s ease-out forwards;
+  }
+  @keyframes impactRainbow {
+    0%   { transform: scale(0.5); opacity: 1; box-shadow: 0 0 0 0 #ff3030; }
+    20%  { box-shadow: 0 0 20px 8px #ff8c00; }
+    40%  { box-shadow: 0 0 25px 10px #fde047; }
+    55%  { box-shadow: 0 0 28px 12px #22c55e; }
+    70%  { box-shadow: 0 0 32px 14px #3b82f6; }
+    85%  { box-shadow: 0 0 36px 16px #6366f1; }
+    100% { transform: scale(4); opacity: 0; box-shadow: 0 0 50px 20px #a855f7; }
+  }
+  .impact-particle {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 6px; height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 50%;
+    background: var(--impact-color, #fff);
+    pointer-events: none;
+    animation: impactParticle 0.55s ease-out forwards;
+  }
+  @keyframes impactParticle {
+    0%   { transform: translate(0, 0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--px, 0), var(--py, 0)) scale(0.2); opacity: 0; }
+  }
+  .sprite.shake { animation: spriteShake 0.3s; }
+  @keyframes spriteShake {
+    0%, 100% { }
+    20% { translate: -2px 1px; }
+    40% { translate: 2px -1px; }
+    60% { translate: -2px -1px; }
+    80% { translate: 2px 1px; }
+  }
+
+  @keyframes rainbowGlow {
+    0%   { filter: drop-shadow(0 0 7px #ff3030) drop-shadow(0 0 3px #fff); }
+    16%  { filter: drop-shadow(0 0 7px #ff8c00) drop-shadow(0 0 3px #fff); }
+    33%  { filter: drop-shadow(0 0 7px #fde047) drop-shadow(0 0 3px #fff); }
+    50%  { filter: drop-shadow(0 0 7px #22c55e) drop-shadow(0 0 3px #fff); }
+    66%  { filter: drop-shadow(0 0 7px #3b82f6) drop-shadow(0 0 3px #fff); }
+    83%  { filter: drop-shadow(0 0 7px #a855f7) drop-shadow(0 0 3px #fff); }
+    100% { filter: drop-shadow(0 0 7px #ff3030) drop-shadow(0 0 3px #fff); }
+  }
+
   .minimap {
     position: absolute;
     top: 8px; right: 8px;
@@ -144,6 +261,14 @@
     filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25));
     animation: bob 1.4s ease-in-out infinite;
   }
+  /* 무지개 7색 tier glow — 빨강(약) → 보라(강) */
+  .sprite.tier-red    > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 6px #ff3030); }
+  .sprite.tier-orange > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 6px #ff8c00); }
+  .sprite.tier-yellow > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 6px #fde047); }
+  .sprite.tier-green  > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 6px #22c55e); }
+  .sprite.tier-blue   > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 7px #3b82f6); }
+  .sprite.tier-indigo > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 8px #6366f1); }
+  .sprite.tier-purple > .anim { filter: drop-shadow(0 2px 0 rgba(0,0,0,0.25)) drop-shadow(0 0 10px #a855f7) drop-shadow(0 0 4px #fff); }
   .sprite.hit > .anim   { animation: hit 0.3s ease-out; }
   .sprite.jab > .anim   { animation: jab 0.24s ease-out; }
   .sprite.die           { transition: transform 350ms ease-in; }
@@ -155,6 +280,45 @@
   .sprite.clickable:hover > .anim {
     filter: drop-shadow(0 0 8px #ff4d6d) drop-shadow(0 0 4px #fff) brightness(1.2);
   }
+  /* 몹 머리 위 HP 바 */
+  .sprite-hp {
+    position: absolute;
+    top: 2px;
+    left: 8px;
+    right: 8px;
+    height: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid #fff;
+    border-radius: 2px;
+    overflow: hidden;
+    pointer-events: none;
+    box-sizing: border-box;
+  }
+  .sprite-hp-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #ff5050, #ff8fab);
+    transition: width 0.25s;
+  }
+  .sprite.boss .sprite-hp {
+    top: 6px;
+    left: 14px;
+    right: 14px;
+    height: 6px;
+  }
+
+  /* 보스 — 더 크고 위풍당당 */
+  .sprite.boss {
+    width: calc(var(--tile) * 1.7);
+    height: calc(var(--tile) * 1.7);
+    top: calc(var(--tile) * -0.35 - 6px);
+    left: calc(var(--tile) * -0.35 - 6px);
+  }
+  .sprite.boss > .anim {
+    font-size: calc(var(--tile) * 1.5);
+    filter: drop-shadow(0 4px 0 rgba(0,0,0,0.4)) drop-shadow(0 0 12px #a855f7) drop-shadow(0 0 6px #fff);
+  }
+
   .sprite.targeted::before {
     content: "";
     position: absolute;
@@ -187,8 +351,10 @@
     50%      { transform: scale(1.22); filter: brightness(1.6) drop-shadow(0 0 8px #fff); }
   }
   @keyframes jab {
-    0%, 100% { transform: translate(0, 0) scale(1); }
-    45%      { transform: translate(var(--jx, 0), var(--jy, 0)) scale(1.18); filter: brightness(1.3); }
+    0%   { transform: rotate(0deg) scale(1); }
+    25%  { transform: rotate(-30deg) scale(1.05); }
+    55%  { transform: rotate(35deg) scale(1.12); filter: brightness(1.3); }
+    100% { transform: rotate(0deg) scale(1); }
   }
   @keyframes die {
     0%   { transform: scale(1) rotate(0); opacity: 1; }
@@ -206,6 +372,12 @@
   }
   .dmg-float.heal { color: #16a34a; }
   .dmg-float.xp { color: #4cc9f0; }
+  .dmg-float.crit {
+    color: #ffd700;
+    font-size: 22px;
+    text-shadow: 1px 1px 0 #d97706, -1px -1px 0 #fff, 0 0 8px #ffd700;
+    font-weight: 900;
+  }
   @keyframes floatup {
     0%   { opacity: 1; }
     100% { opacity: 0; transform: translate(-50%, -40px); }
@@ -506,52 +678,211 @@ function generateWorld() {
   return { grid: w };
 }
 
-// 귀여운 적 (자체 디자인)
-const MONSTERS = {
-  slime:  { emoji: "🟢", hp: 12,  atk: 2, xp: 4,  gold: 2, name: "슬라임",   speed: 700 },
-  bunny:  { emoji: "🐰", hp: 18,  atk: 3, xp: 7,  gold: 3, name: "토끼병정", speed: 600 },
-  bat:    { emoji: "🦇", hp: 24,  atk: 4, xp: 11, gold: 5, name: "박쥐",     speed: 480 },
-  ghost:  { emoji: "👻", hp: 34,  atk: 5, xp: 18, gold: 9, name: "유령",     speed: 520 },
-  witch:  { emoji: "🧙", hp: 48,  atk: 7, xp: 28, gold: 14, name: "꼬마마녀", speed: 460 },
-  dragon: { emoji: "🐲", hp: 140, atk: 10, xp: 100, gold: 80, name: "별빛드래곤", speed: 420 },
+// 12지신 (쥐~돼지) + 보스 용. diet: 육식(선공) / 잡식(반응) / 초식(비선공)
+const ZODIAC = {
+  rat:     { emoji: "🐭", name: "쥐",     baseHp: 6,   baseAtk: 1,  baseDef: 0,  baseXp: 3,  baseGold: 1,  speed: 380, diet: "omnivore",  dropRate: 0.12 },
+  ox:      { emoji: "🐮", name: "소",     baseHp: 500, baseAtk: 4,  baseDef: 4,  baseXp: 14, baseGold: 9,  speed: 620, diet: "herbivore", dropRate: 0.55 },
+  tiger:   { emoji: "🐯", name: "호랑이", baseHp: 50,  baseAtk: 10, baseDef: 5,  baseXp: 40, baseGold: 28, speed: 440, diet: "carnivore", dropRate: 0.55 },
+  rabbit:  { emoji: "🐰", name: "토끼",   baseHp: 8,   baseAtk: 2,  baseDef: 0,  baseXp: 5,  baseGold: 2,  speed: 560, diet: "herbivore", dropRate: 0.15 },
+  dragon:  { emoji: "🐲", name: "용",     baseHp: 60,  baseAtk: 9,  baseDef: 10, baseXp: 80, baseGold: 60, speed: 420, diet: "carnivore", dropRate: 1.00 },
+  snake:   { emoji: "🐍", name: "뱀",     baseHp: 12,  baseAtk: 3,  baseDef: 1,  baseXp: 8,  baseGold: 4,  speed: 500, diet: "carnivore", dropRate: 0.30 },
+  horse:   { emoji: "🐴", name: "말",     baseHp: 500, baseAtk: 7,  baseDef: 4,  baseXp: 26, baseGold: 18, speed: 440, diet: "herbivore", dropRate: 0.55 },
+  goat:    { emoji: "🐑", name: "양",     baseHp: 16,  baseAtk: 3,  baseDef: 2,  baseXp: 10, baseGold: 6,  speed: 520, diet: "herbivore", dropRate: 0.25 },
+  monkey:  { emoji: "🐵", name: "원숭이", baseHp: 18,  baseAtk: 4,  baseDef: 1,  baseXp: 12, baseGold: 7,  speed: 480, diet: "omnivore",  dropRate: 0.35 },
+  rooster: { emoji: "🐔", name: "닭",     baseHp: 10,  baseAtk: 2,  baseDef: 0,  baseXp: 6,  baseGold: 3,  speed: 540, diet: "omnivore",  dropRate: 0.18 },
+  dog:     { emoji: "🐶", name: "개",     baseHp: 24,  baseAtk: 5,  baseDef: 2,  baseXp: 16, baseGold: 10, speed: 500, diet: "carnivore", dropRate: 0.40 },
+  pig:     { emoji: "🐷", name: "돼지",   baseHp: 28,  baseAtk: 5,  baseDef: 3,  baseXp: 18, baseGold: 12, speed: 480, diet: "omnivore",  dropRate: 0.45 },
 };
 
-const FLOOR_SPAWNS = [
-  [["slime", 4]],
-  [["slime", 2], ["bunny", 3]],
-  [["bunny", 2], ["bat", 3]],
-  [["bat", 2], ["ghost", 3]],
-  [["ghost", 2], ["witch", 2]],
-  [["witch", 3]], // dragon은 보스로 별도 고정 배치
+// 무지개 7색 tier — 빨강(약) → 보라(강)
+const TIERS = [
+  { key: "red",    prefix: "🔴빨강 ",  mult: 0.5 },
+  { key: "orange", prefix: "🟠주황 ",  mult: 0.7 },
+  { key: "yellow", prefix: "🟡노랑 ",  mult: 1.0 },
+  { key: "green",  prefix: "🟢초록 ",  mult: 1.4 },
+  { key: "blue",   prefix: "🔵파랑 ",  mult: 1.8 },
+  { key: "indigo", prefix: "🟣남색 ",  mult: 2.3 },
+  { key: "purple", prefix: "💜보라 ",  mult: 3.0 },
 ];
+
+// 층별 등장 tier 범위 + spawn 수
+const FLOOR_TIER_RANGE = [
+  [0, 2], // B1: 빨주노
+  [0, 3], // B2: 빨~초
+  [1, 4], // B3: 주~파
+  [2, 5], // B4: 노~남
+  [3, 6], // B5: 초~보
+  [4, 6], // B6: 파~보
+];
+const SPAWN_COUNT = [40, 50, 60, 70, 80, 90];
 
 // 보스: 층별 고정 위치 (random spawn 아님)
 const BOSS_FLOORS = { 6: "dragon" };
 
-// 아이템: 무기/방어구/포션
+// 가중 tier 선택 — 낮은 tier(약한 몹)일수록 출현 확률 높음
+// weight = (tMax - i + 1)^2 → 가장 약한 tier가 가장 흔함
+function pickWeightedTier(tMin, tMax) {
+  if (tMax <= tMin) return tMin;
+  const weights = [];
+  let total = 0;
+  for (let i = tMin; i <= tMax; i++) {
+    const w = Math.pow(tMax - i + 1, 2);
+    weights.push(w);
+    total += w;
+  }
+  let r = Math.random() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return tMin + i;
+  }
+  return tMax;
+}
+
+// 시작점에서의 거리에 따라 tier 상한을 동적으로 조정
+// 가까이: tMin만 (가장 약한 색), 멀수록 tMax까지 점진 확장
+function pickTierByDistance(x, y, tMin, tMax) {
+  const dist = Math.abs(x - player.x) + Math.abs(y - player.y);
+  const t = Math.max(0, Math.min(1, (dist - 5) / 55));   // 5~60칸 거리 → 0~1
+  const dynMax = tMin + Math.round(t * (tMax - tMin));
+  return pickWeightedTier(tMin, dynMax);
+}
+
+// 거리에 따른 종 풀 — 시작점 근처엔 작은 동물, 멀어질수록 큰 동물
+const SPECIES_THREAT = [
+  ["rat", "rabbit", "rooster", "snake"],     // 약: 시작 근처
+  ["goat", "monkey", "pig", "dog"],          // 중: 중간 거리
+  ["ox", "horse", "tiger"],                  // 강: 멀리만
+];
+function pickSpeciesByDistance(x, y) {
+  const dist = Math.abs(x - player.x) + Math.abs(y - player.y);
+  let pool;
+  if (dist < 20)      pool = SPECIES_THREAT[0];
+  else if (dist < 40) pool = [...SPECIES_THREAT[0], ...SPECIES_THREAT[1]];
+  else                pool = [...SPECIES_THREAT[0], ...SPECIES_THREAT[1], ...SPECIES_THREAT[2]];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function createMonster(type, tier, x, y) {
+  const z = ZODIAC[type];
+  const t = TIERS[tier];
+  const hp = Math.max(1, Math.floor(z.baseHp * t.mult));
+  return {
+    kind: "monster",
+    type, tier,
+    emoji: z.emoji,
+    name: t.prefix + z.name,
+    x, y,
+    hp, maxHp: hp,
+    atk:   Math.max(1, Math.floor(z.baseAtk  * t.mult)),
+    def:   Math.floor(z.baseDef * t.mult), // 0 가능
+    xp:    Math.max(1, Math.floor(z.baseXp   * t.mult)),
+    gold:  Math.max(1, Math.floor(z.baseGold * t.mult)),
+    speed: z.speed,
+    diet:  z.diet,
+    aggro: z.diet === "carnivore", // 육식은 시작부터 선공
+    dropRate: z.dropRate,
+    lastMove: 0, lastAttack: 0,
+  };
+}
+
+// 아이템: 포션 + 무지개 7단계 검·방패 + 강화석
 const ITEMS = {
-  potion:  { emoji: "🧪", name: "포션",       use: "heal", heal: 12 },
-  ipotion: { emoji: "🍯", name: "큰포션",     use: "heal", heal: 30 },
-  sword:   { emoji: "🗡️", name: "별빛검",     use: "weapon", atk: 2 },
-  bigsword:{ emoji: "⚔️", name: "용맹의검",   use: "weapon", atk: 4 },
-  shield:  { emoji: "🛡️", name: "꽃잎방패",   use: "armor",  def: 1 },
-  bigshield:{ emoji: "🌟", name: "별의방패",  use: "armor",  def: 2 },
+  potion:  { emoji: "🧪", name: "포션",   use: "heal", heal: 12 },
+  ipotion: { emoji: "🍯", name: "큰포션", use: "heal", heal: 30 },
+  // 검 7단계 — tier별 ATK 보너스
+  sword_red:    { emoji: "🗡️", name: "🔴빨강검", use: "weapon", atk: 2,  tier: 0 },
+  sword_orange: { emoji: "🗡️", name: "🟠주황검", use: "weapon", atk: 3,  tier: 1 },
+  sword_yellow: { emoji: "🗡️", name: "🟡노랑검", use: "weapon", atk: 5,  tier: 2 },
+  sword_green:  { emoji: "🗡️", name: "🟢초록검", use: "weapon", atk: 7,  tier: 3 },
+  sword_blue:   { emoji: "🗡️", name: "🔵파랑검", use: "weapon", atk: 10, tier: 4 },
+  sword_indigo: { emoji: "🗡️", name: "🟣남색검", use: "weapon", atk: 13, tier: 5 },
+  sword_purple: { emoji: "🗡️", name: "💜보라검", use: "weapon", atk: 18, tier: 6 },
+  sword_rainbow:{ emoji: "🌈", name: "🌈무지개검", use: "weapon", atk: 50, tier: 7 },
+  // 방패 7단계 — tier별 DEF 보너스
+  shield_red:    { emoji: "🛡️", name: "🔴빨강방패", use: "armor", def: 1,  tier: 0 },
+  shield_orange: { emoji: "🛡️", name: "🟠주황방패", use: "armor", def: 2,  tier: 1 },
+  shield_yellow: { emoji: "🛡️", name: "🟡노랑방패", use: "armor", def: 3,  tier: 2 },
+  shield_green:  { emoji: "🛡️", name: "🟢초록방패", use: "armor", def: 5,  tier: 3 },
+  shield_blue:   { emoji: "🛡️", name: "🔵파랑방패", use: "armor", def: 7,  tier: 4 },
+  shield_indigo: { emoji: "🛡️", name: "🟣남색방패", use: "armor", def: 9,  tier: 5 },
+  shield_purple: { emoji: "🛡️", name: "💜보라방패", use: "armor", def: 12, tier: 6 },
+  shield_rainbow:{ emoji: "🌈", name: "🌈무지개방패", use: "armor", def: 30, tier: 7 },
+  // 강화석
+  sword_stone:  { emoji: "⚒️", name: "검강화석",   use: "enchant_weapon" },
+  shield_stone: { emoji: "🔩", name: "방패강화석", use: "enchant_armor" },
+};
+// 강화 성공 확률: +0~+8 = 90~10%, +9 이상 = 5% 고정
+function enchantChance(curLvl) {
+  if (curLvl >= 9) return 0.05;
+  return Math.max(0.1, 0.9 - curLvl * 0.1);
+}
+// 강화 레벨에 따른 ATK/DEF 보너스 — +10 이상은 레벨당 +2씩 가속
+function enchantBonus(lvl) {
+  if (lvl <= 9) return lvl;
+  return 9 + (lvl - 9) * 2;
+}
+
+// 합성 체인: 같은 등급 N개 → 다음 등급 1개 (자동, 100%)
+// 일반 색 사이는 10개, 💜보라 → 🌈무지개는 100개
+const UPGRADE = {
+  sword_red:     { next: "sword_orange",  cost: 10 },
+  sword_orange:  { next: "sword_yellow",  cost: 10 },
+  sword_yellow:  { next: "sword_green",   cost: 10 },
+  sword_green:   { next: "sword_blue",    cost: 10 },
+  sword_blue:    { next: "sword_indigo",  cost: 10 },
+  sword_indigo:  { next: "sword_purple",  cost: 10 },
+  sword_purple:  { next: "sword_rainbow", cost: 100 },
+  shield_red:    { next: "shield_orange",  cost: 10 },
+  shield_orange: { next: "shield_yellow",  cost: 10 },
+  shield_yellow: { next: "shield_green",   cost: 10 },
+  shield_green:  { next: "shield_blue",    cost: 10 },
+  shield_blue:   { next: "shield_indigo",  cost: 10 },
+  shield_indigo: { next: "shield_purple",  cost: 10 },
+  shield_purple: { next: "shield_rainbow", cost: 100 },
 };
 
-function rollLoot(floor) {
+function rollLoot(floor, m) {
   const r = Math.random();
-  if (floor >= 4) {
-    if (r < 0.3) return "potion";
-    if (r < 0.45) return "ipotion";
-    if (r < 0.65) return "bigsword";
-    if (r < 0.85) return "bigshield";
-    return "sword";
-  } else {
-    if (r < 0.45) return "potion";
-    if (r < 0.55) return "ipotion";
-    if (r < 0.78) return "sword";
-    return "shield";
+  // 6%: 검강화석
+  if (r < 0.06) return "sword_stone";
+  // 6%: 방패강화석
+  if (r < 0.12) return "shield_stone";
+  // 25%: 포션
+  if (r < 0.37) return "potion";
+  // 큰포션 (B4+, +10%)
+  if (floor >= 4 && r < 0.47) return "ipotion";
+  // 나머지: 무기/방패 — 몹의 tier 색을 그대로 드롭
+  const isWeapon = Math.random() < 0.5;
+  const tierKey = TIERS[m.tier].key;
+  return (isWeapon ? "sword_" : "shield_") + tierKey;
+}
+
+// 같은 등급 N개 모이면 자동으로 다음 등급 1개로 합성 (체인 가능)
+function autoMerge() {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const key of Object.keys(inventory)) {
+      const up = UPGRADE[key];
+      if (!up) continue;
+      if (inventory[key] >= up.cost) {
+        const times = Math.floor(inventory[key] / up.cost);
+        inventory[key] -= times * up.cost;
+        if (inventory[key] === 0) {
+          delete inventory[key];
+          delete enchantLevels[key]; // 강화 레벨도 함께 사라짐 (다음 등급은 +0부터)
+        }
+        inventory[up.next] = (inventory[up.next] || 0) + times;
+        pushLog("victory", `✨ ${ITEMS[key].name}×${up.cost} → ${ITEMS[up.next].name}×${times} 합성!`);
+        // 장착 중이던 아이템이 사라졌으면 다음 등급으로 자동 장착
+        if (equippedWeapon === key && !inventory[key]) equippedWeapon = up.next;
+        if (equippedArmor === key && !inventory[key]) equippedArmor = up.next;
+        playLevelUpSound();
+        changed = true;
+      }
+    }
   }
+  recalcStats();
 }
 
 /* ═════════════ 게임 상태 ═════════════ */
@@ -559,6 +890,7 @@ let player, grid, entities, log = [], floor, gameOver;
 let path = []; // 클릭 이동 경로
 let inventory = {};
 let equippedWeapon = null, equippedArmor = null;
+let enchantLevels = {}; // { sword_red: 3, shield_yellow: 1 } — 등급 키별 강화 레벨
 
 function init() {
   floor = 1; gameOver = false; log = [];
@@ -569,14 +901,16 @@ function init() {
   };
   inventory = { potion: 2 };
   equippedWeapon = null; equippedArmor = null;
+  enchantLevels = {};
   path = [];
   attackTarget = null;
   cameraInited = false;
   if (typeof spriteClearAll === "function") spriteClearAll();
   loadFloor();
-  pushLog("info", "🧚 모험 시작! 클릭으로 이동하고 적을 만나면 자동으로 공격해요.");
+  pushLog("info", "🧚 모험 시작! 적을 클릭하면 자동으로 공격해요.");
   draw();
   updateStats();
+  startTick();
 }
 
 function loadFloor() {
@@ -586,25 +920,25 @@ function loadFloor() {
   // 플레이어 시작: 한반도 한가운데 (서울 위치)
   player.x = Math.floor(WORLD_COLS / 2);
   player.y = Math.floor(WORLD_ROWS * 0.55);
-  // 시작 위치 주변 7x7 강제 풀밭
+  // 시작 위치 주변 7x7 강제 풀밭 + 가운데 집 (안전 지대)
   for (let dy = -3; dy <= 3; dy++) {
     for (let dx = -3; dx <= 3; dx++) {
       const x = player.x + dx, y = player.y + dy;
       if (x > 0 && y > 0 && x < WORLD_COLS-1 && y < WORLD_ROWS-1) grid[y][x] = ".";
     }
   }
-  // 몬스터 배치 — 큰 맵이니 8배
-  const idx = Math.min(floor - 1, FLOOR_SPAWNS.length - 1);
-  for (const [type, n] of FLOOR_SPAWNS[idx]) {
-    for (let i = 0; i < n * 8; i++) {
-      const pos = randomFloorTile();
-      if (!pos) continue;
-      const m = MONSTERS[type];
-      entities.push({
-        kind: "monster", type, x: pos.x, y: pos.y,
-        hp: m.hp, atk: m.atk, lastMove: 0, lastAttack: 0
-      });
-    }
+  homeX = player.x; homeY = player.y;
+  grid[homeY][homeX] = "H";
+  // 12지신 (용 제외) — 거리에 따라 종·tier 둘 다 약→강 점진 분포
+  const idx = Math.min(floor - 1, FLOOR_TIER_RANGE.length - 1);
+  const [tMin, tMax] = FLOOR_TIER_RANGE[idx];
+  const count = SPAWN_COUNT[idx];
+  for (let i = 0; i < count; i++) {
+    const pos = randomFloorTile();
+    if (!pos) continue;
+    const type = pickSpeciesByDistance(pos.x, pos.y);
+    const tier = pickTierByDistance(pos.x, pos.y, tMin, tMax);
+    entities.push(createMonster(type, tier, pos.x, pos.y));
   }
   // 계단: 플레이어 반대쪽 끝
   outerStairs:
@@ -630,11 +964,12 @@ function loadFloor() {
       }
     }
     if (bx >= 0) {
-      const m = MONSTERS[bossType];
-      entities.push({
-        kind: "monster", type: bossType, x: bx, y: by,
-        hp: m.hp, atk: m.atk, lastMove: 0, lastAttack: 0, isBoss: true
-      });
+      const boss = createMonster(bossType, 6, bx, by); // 보스는 항상 보라색(tier 6)
+      boss.isBoss = true;
+      // 보스 전용 stat 오버라이드 (tier 배수 무시)
+      boss.hp = boss.maxHp = 1000;
+      boss.atk = 20;
+      entities.push(boss);
     }
   }
 
@@ -647,6 +982,7 @@ function randomFloorTile() {
     const y = Math.floor(Math.random() * WORLD_ROWS);
     if (grid[y][x] !== ".") continue;
     if (Math.abs(x - player.x) + Math.abs(y - player.y) < 5) continue;
+    if (isInSafeZone(x, y)) continue; // 집 근처는 안전 지대
     if (entities.some(e => e.x === x && e.y === y)) continue;
     return { x, y };
   }
@@ -661,7 +997,15 @@ function tileAt(x, y) {
 }
 function passable(x, y) {
   const t = tileAt(x, y);
-  return t === "." || t === "D" || t === ">" || t === "f";
+  return t === "." || t === "D" || t === ">" || t === "f" || t === "H";
+}
+
+// ── 안전 지대 (집 주변) ──
+let homeX = -1, homeY = -1;
+const SAFE_RADIUS = 3;
+function isInSafeZone(x, y) {
+  if (homeX < 0) return false;
+  return Math.abs(x - homeX) + Math.abs(y - homeY) <= SAFE_RADIUS;
 }
 
 /* ═════════════ BFS 길찾기 ═════════════ */
@@ -739,6 +1083,7 @@ function draw() {
         else if (t === "~") { cls = "tile water"; html = "🌊"; }
         else if (t === "R") { cls = "tile grass"; html = "🪨"; }
         else if (t === "f") { cls = "tile grass"; html = "🌸"; }
+        else if (t === "H") { cls = "tile home"; html = "🏡"; }
         else cls = "tile grass";
       }
       if (div.className !== cls) div.className = cls;
@@ -794,16 +1139,57 @@ function spriteRemove(key) {
   s.el.remove();
   sprites.delete(key);
 }
+function tierKeyOf(item) {
+  if (!item) return "";
+  if (item.tier === 7) return "rainbow";
+  return TIERS[item.tier]?.key || "";
+}
+function updatePlayerEquipDisplay() {
+  const s = sprites.get("player");
+  if (!s) return;
+  // 무기
+  let weaponEl = s.el.querySelector(".equip-weapon");
+  if (equippedWeapon) {
+    const it = ITEMS[equippedWeapon];
+    const tk = tierKeyOf(it);
+    if (!weaponEl) {
+      weaponEl = document.createElement("span");
+      weaponEl.className = "equip-weapon";
+      s.el.appendChild(weaponEl);
+    }
+    if (weaponEl.textContent !== it.emoji) weaponEl.textContent = it.emoji;
+    if (weaponEl.dataset.tier !== tk) weaponEl.dataset.tier = tk;
+  } else if (weaponEl) {
+    weaponEl.remove();
+  }
+  // 방패
+  let armorEl = s.el.querySelector(".equip-armor");
+  if (equippedArmor) {
+    const it = ITEMS[equippedArmor];
+    const tk = tierKeyOf(it);
+    if (!armorEl) {
+      armorEl = document.createElement("span");
+      armorEl.className = "equip-armor";
+      s.el.appendChild(armorEl);
+    }
+    if (armorEl.textContent !== it.emoji) armorEl.textContent = it.emoji;
+    if (armorEl.dataset.tier !== tk) armorEl.dataset.tier = tk;
+  } else if (armorEl) {
+    armorEl.remove();
+  }
+}
+
 function syncSprites() {
   const seen = new Set(["player"]);
   spriteUpdate("player", player.x, player.y, "🧚");
+  updatePlayerEquipDisplay();
   for (const e of entities) {
     if (!e._eid) e._eid = "e" + (nextEid++);
     if (e.dying) { seen.add(e._eid); continue; } // 죽는 sprite는 위치 갱신 안 함
     const vx = e.x - camX, vy = e.y - camY;
     if (vx < -1 || vy < -1 || vx > VIEW_COLS || vy > VIEW_ROWS) continue; // viewport 밖은 sprite 안 만듦
     seen.add(e._eid);
-    const emoji = e.kind === "monster" ? MONSTERS[e.type].emoji : ITEMS[e.itemKey].emoji;
+    const emoji = e.kind === "monster" ? e.emoji : ITEMS[e.itemKey].emoji;
     spriteUpdate(e._eid, e.x, e.y, emoji);
     const s = sprites.get(e._eid);
     if (s) {
@@ -817,6 +1203,39 @@ function syncSprites() {
           selectMonster(e);
         });
         s._wired = true;
+      }
+      // 무지개 색 tier glow
+      if (e.kind === "monster" && e.tier !== undefined) {
+        const desired = "tier-" + TIERS[e.tier].key;
+        if (!s.el.classList.contains(desired)) {
+          [...s.el.classList].filter(c => c.startsWith("tier-")).forEach(c => s.el.classList.remove(c));
+          s.el.classList.add(desired);
+        }
+      }
+      // 보스 크기 강조
+      if (e.isBoss && !s.el.classList.contains("boss")) {
+        s.el.classList.add("boss");
+      }
+      // 몹 머리 위 HP 바 (피해 입었을 때만 보임)
+      if (e.kind === "monster") {
+        let hpBar = s.el.querySelector(".sprite-hp");
+        const damaged = e.hp < e.maxHp;
+        if (damaged) {
+          if (!hpBar) {
+            hpBar = document.createElement("div");
+            hpBar.className = "sprite-hp";
+            hpBar.innerHTML = '<div class="sprite-hp-fill"></div>';
+            s.el.appendChild(hpBar);
+          }
+          const pct = Math.max(0, e.hp / e.maxHp * 100);
+          const fill = hpBar.firstElementChild;
+          if (fill._pct !== pct) {
+            fill.style.width = pct + "%";
+            fill._pct = pct;
+          }
+        } else if (hpBar) {
+          hpBar.remove();
+        }
       }
       const isTarget = (e === attackTarget);
       if (isTarget !== s.el.classList.contains("targeted")) {
@@ -877,6 +1296,40 @@ function spriteDie(key) {
   const s = sprites.get(key);
   if (s) s.el.classList.add("die");
 }
+// 무기 tier별 타격 임팩트 — 빨강(0) ~ 보라(6) ~ 무지개(7)
+function spriteImpact(key, tier) {
+  const s = sprites.get(key);
+  if (!s || tier < 0) return;
+  const colors = ["#ff3030", "#ff8c00", "#fde047", "#22c55e", "#3b82f6", "#6366f1", "#a855f7"];
+  const isRainbow = tier === 7;
+  const color = isRainbow ? "#fff" : colors[tier];
+  // 1) flash ring
+  const flash = document.createElement("div");
+  flash.className = "impact-flash";
+  if (isRainbow) flash.classList.add("tier-rainbow");
+  else flash.style.setProperty("--impact-color", color);
+  s.el.appendChild(flash);
+  setTimeout(() => flash.remove(), 600);
+  // 2) particles — tier 높을수록 많이
+  const count = Math.min(12, 2 + tier * 2);
+  const dist = 18 + tier * 3;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("div");
+    p.className = "impact-particle";
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+    p.style.setProperty("--px", Math.cos(angle) * dist + "px");
+    p.style.setProperty("--py", Math.sin(angle) * dist + "px");
+    if (isRainbow) p.style.background = colors[i % colors.length];
+    else p.style.setProperty("--impact-color", color);
+    s.el.appendChild(p);
+    setTimeout(() => p.remove(), 600);
+  }
+  // 3) 보라/무지개는 셰이크
+  if (tier >= 6) {
+    s.el.classList.add("shake");
+    setTimeout(() => s.el.classList.remove("shake"), 300);
+  }
+}
 
 /* ── 미니맵 ── */
 const minimapEl = document.getElementById("minimap");
@@ -899,6 +1352,7 @@ function buildMinimapBg() {
       else if (t === "f") c = "#d4f0a8"; // 꽃밭
       else if (t === "~") c = "#7ec0ee"; // 강
       else if (t === ">") c = "#fff099"; // 계단
+      else if (t === "H") c = "#ff8fab"; // 집 (분홍)
       if (c) { ctx.fillStyle = c; ctx.fillRect(x, y, 1, 1); }
     }
   }
@@ -943,7 +1397,10 @@ function updateEquipment() {
   const aContent = aEl.querySelector(".eq-content");
   if (equippedWeapon) {
     const it = ITEMS[equippedWeapon];
-    wContent.textContent = `${it.emoji} ${it.name} +${it.atk}`;
+    const lvl = enchantLevels[equippedWeapon] || 0;
+    wContent.textContent = lvl > 0
+      ? `${it.emoji} ${it.name} +${lvl}`
+      : `${it.emoji} ${it.name}`;
     wEl.classList.remove("empty");
     wEl.title = "클릭 = 해제";
   } else {
@@ -953,7 +1410,10 @@ function updateEquipment() {
   }
   if (equippedArmor) {
     const it = ITEMS[equippedArmor];
-    aContent.textContent = `${it.emoji} ${it.name} +${it.def}`;
+    const lvl = enchantLevels[equippedArmor] || 0;
+    aContent.textContent = lvl > 0
+      ? `${it.emoji} ${it.name} +${lvl}`
+      : `${it.emoji} ${it.name}`;
     aEl.classList.remove("empty");
     aEl.title = "클릭 = 해제";
   } else {
@@ -989,7 +1449,7 @@ function renderInventory() {
     el.appendChild(s);
   });
   // 빈 슬롯
-  for (let i = slots.length; i < 8; i++) {
+  for (let i = slots.length; i < 16; i++) {
     const s = document.createElement("div");
     s.className = "inv-slot empty";
     el.appendChild(s);
@@ -1024,13 +1484,53 @@ function useItem(key) {
       pushLog("info", `${it.emoji} ${it.name} 장착! DEF +${it.def}`);
     }
     recalcStats();
+  } else if (it.use === "enchant_weapon") {
+    if (!equippedWeapon) { pushLog("info", "⚒️ 무기를 먼저 장착해야 강화할 수 있어요!"); return; }
+    const cur = enchantLevels[equippedWeapon] || 0;
+    inventory[key]--;
+    if (inventory[key] === 0) delete inventory[key];
+    if (Math.random() < enchantChance(cur)) {
+      enchantLevels[equippedWeapon] = cur + 1;
+      pushLog("victory", `✨ 강화 성공! ${ITEMS[equippedWeapon].name} +${cur + 1}`);
+      playLevelUpSound();
+    } else {
+      pushLog("dmg", `💧 강화 실패... ${ITEMS[equippedWeapon].name} +${cur} 그대로`);
+      playHurtSound();
+    }
+    recalcStats();
+  } else if (it.use === "enchant_armor") {
+    if (!equippedArmor) { pushLog("info", "🔩 방어구를 먼저 장착해야 강화할 수 있어요!"); return; }
+    const cur = enchantLevels[equippedArmor] || 0;
+    inventory[key]--;
+    if (inventory[key] === 0) delete inventory[key];
+    if (Math.random() < enchantChance(cur)) {
+      enchantLevels[equippedArmor] = cur + 1;
+      pushLog("victory", `✨ 강화 성공! ${ITEMS[equippedArmor].name} +${cur + 1}`);
+      playLevelUpSound();
+    } else {
+      pushLog("dmg", `💧 강화 실패... ${ITEMS[equippedArmor].name} +${cur} 그대로`);
+      playHurtSound();
+    }
+    recalcStats();
   }
   updateStats();
 }
 
 function recalcStats() {
-  player.atk = player.baseAtk + (equippedWeapon ? ITEMS[equippedWeapon].atk : 0);
-  player.def = (equippedArmor ? ITEMS[equippedArmor].def : 0);
+  // 강화 레벨 = enchantLevels[key]. 강화석으로만 올라감. 갯수는 영향 없음.
+  // +10 이상에서는 레벨당 +2씩 가속 (enchantBonus 적용)
+  let weaponBonus = 0;
+  if (equippedWeapon) {
+    const it = ITEMS[equippedWeapon];
+    weaponBonus = it.atk + enchantBonus(enchantLevels[equippedWeapon] || 0);
+  }
+  let armorBonus = 0;
+  if (equippedArmor) {
+    const it = ITEMS[equippedArmor];
+    armorBonus = it.def + enchantBonus(enchantLevels[equippedArmor] || 0);
+  }
+  player.atk = player.baseAtk + weaponBonus;
+  player.def = armorBonus;
 }
 
 function pushLog(cls, text) {
@@ -1081,6 +1581,42 @@ function playSwordSound() {
   chime(1175, 0.00, 0.10, 0.18);
   chime(1480, 0.03, 0.12, 0.16);
   chime(1976, 0.06, 0.18, 0.14);
+}
+function playHurtSound() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  // 짧고 둔탁한 후두음 — "윽"
+  const dur = 0.11;
+  const o = audioCtx.createOscillator();
+  o.type = "sawtooth";
+  o.frequency.setValueAtTime(310, t0);
+  o.frequency.exponentialRampToValueAtTime(135, t0 + dur);
+  const lp = audioCtx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(900, t0);
+  lp.frequency.exponentialRampToValueAtTime(400, t0 + dur);
+  lp.Q.value = 6;
+  const g = audioCtx.createGain();
+  // 빠른 attack + 짧은 sustain → 막힌 "윽" 느낌
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.35, t0 + 0.008);
+  g.gain.setValueAtTime(0.30, t0 + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(lp); lp.connect(g); g.connect(audioCtx.destination);
+  o.start(t0); o.stop(t0 + dur);
+  // 임팩트 노이즈 (살짝 둔탁하게 low-pass 통과)
+  const ndur = 0.04;
+  const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * ndur), audioCtx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() - 0.5) * 2 * (1 - i / data.length);
+  const n = audioCtx.createBufferSource(); n.buffer = buf;
+  const nlp = audioCtx.createBiquadFilter();
+  nlp.type = "lowpass"; nlp.frequency.value = 700;
+  const ng = audioCtx.createGain();
+  ng.gain.setValueAtTime(0.20, t0);
+  ng.gain.exponentialRampToValueAtTime(0.001, t0 + ndur);
+  n.connect(nlp); nlp.connect(ng); ng.connect(audioCtx.destination);
+  n.start(t0); n.stop(t0 + ndur);
 }
 function playLevelUpSound() {
   if (!audioCtx) return;
@@ -1161,11 +1697,33 @@ function floatText(cls, n, x, y, prefix = "") {
 /* ═════════════ 게임 루프 ═════════════ */
 const PLAYER_MOVE_MS    = 640;  // 한 칸 이동 시간 (sprite transition과 일치)
 const PLAYER_ATTACK_MS  = 280;  // 공격 cooldown
-let lastPlayerMove = 0, lastPlayerAttack = 0;
+const HOME_HEAL_MS      = 700;  // 집 위에서 HP 회복 간격
+let lastPlayerMove = 0, lastPlayerAttack = 0, lastHomeHeal = 0;
 let attackTarget = null;        // 클릭한 공격 대상 (인접 도달 시 한 번 공격)
+let tickRunning = false;
+function startTick() {
+  if (tickRunning) return;
+  tickRunning = true;
+  requestAnimationFrame(tick);
+}
 
 function tick(now) {
-  if (gameOver) return;
+  if (gameOver) { tickRunning = false; return; }
+  // 0-a) 플레이어 발 밑에 loot이 있으면 즉시 픽업
+  //      (몹 죽인 자리에 떨어진 loot이 이미 그 자리 위에 있는 경우)
+  const lootHere = entities.find(e => e.kind === "loot" && e.x === player.x && e.y === player.y);
+  if (lootHere) {
+    pickLoot(lootHere);
+    entities = entities.filter(e => e !== lootHere);
+    spriteRemove(lootHere._eid);
+  }
+  // 0) 집 위에 있으면 천천히 HP 회복
+  if (tileAt(player.x, player.y) === "H" && player.hp < player.maxHp && now - lastHomeHeal >= HOME_HEAL_MS) {
+    const heal = Math.min(2, player.maxHp - player.hp);
+    player.hp += heal;
+    lastHomeHeal = now;
+    floatText("heal", heal, player.x, player.y, "+");
+  }
   // 1) 공격 타깃이 살아있는 한 추격 + 인접 시 자동 공격 (죽으면 자동 해제)
   let attacked = false;
   if (attackTarget) {
@@ -1225,22 +1783,23 @@ function tick(now) {
   for (const m of entities) {
     if (m.kind !== "monster") continue;
     if (m.dying) continue;
-    const def = MONSTERS[m.type];
     const dx = player.x - m.x, dy = player.y - m.y;
     const dist = Math.abs(dx) + Math.abs(dy);
     // 인접 → 공격
     if (dist === 1) {
-      if (now - m.lastAttack >= def.speed * 1.4) {
+      if (now - m.lastAttack >= m.speed * 1.4) {
         m.lastAttack = now;
         spriteJab(m._eid, Math.sign(dx) || 0, Math.sign(dy) || 0);
         spriteHit("player");
-        const dmgAmt = Math.max(1, def.atk - player.def);
+        playHurtSound();
+        const dmgAmt = Math.max(1, m.atk - player.def);
         player.hp -= dmgAmt;
         floatText("dmg", dmgAmt, player.x, player.y, "-");
-        pushLog("dmg", `${def.emoji} ${def.name}의 공격! -${dmgAmt} HP`);
+        pushLog("dmg", `${m.emoji} ${m.name}의 공격! -${dmgAmt} HP`);
         if (player.hp <= 0) {
           player.hp = 0;
           gameOver = true;
+          tickRunning = false;
           updateStats();
           showModal("😢 GAME OVER", `B${floor}층에서 쓰러졌어요...<br>골드 💰${player.gold}`, "다시 시작");
           return;
@@ -1248,9 +1807,9 @@ function tick(now) {
       }
       continue;
     }
-    // 추격 또는 랜덤 이동
-    if (now - m.lastMove < def.speed) continue;
-    if (dist <= 7) {
+    // 추격 또는 랜덤 이동 — aggro인 경우만 추격 (육식은 항상, 잡식/초식은 분노 시)
+    if (now - m.lastMove < m.speed) continue;
+    if (m.aggro && dist <= 7) {
       const tries = Math.abs(dx) > Math.abs(dy)
         ? [[Math.sign(dx),0], [0,Math.sign(dy||1)], [0,-Math.sign(dy||1)], [-Math.sign(dx),0]]
         : [[0,Math.sign(dy)], [Math.sign(dx||1),0], [-Math.sign(dx||1),0], [0,-Math.sign(dy)]];
@@ -1258,6 +1817,7 @@ function tick(now) {
       for (const [tx, ty] of tries) {
         const nx = m.x + tx, ny = m.y + ty;
         if (!passable(nx, ny)) continue;
+        if (isInSafeZone(nx, ny)) continue; // 안전 지대 못 들어옴
         if (player.x === nx && player.y === ny) continue;
         if (entities.some(o => o !== m && o.x === nx && o.y === ny)) continue;
         m.x = nx; m.y = ny; moved = true; break;
@@ -1269,7 +1829,8 @@ function tick(now) {
         const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
         const [tx, ty] = dirs[Math.floor(Math.random()*4)];
         const nx = m.x + tx, ny = m.y + ty;
-        if (passable(nx, ny) && !(player.x === nx && player.y === ny) &&
+        if (passable(nx, ny) && !isInSafeZone(nx, ny) &&
+            !(player.x === nx && player.y === ny) &&
             !entities.some(o => o !== m && o.x === nx && o.y === ny)) {
           m.x = nx; m.y = ny; m.lastMove = now;
         }
@@ -1283,18 +1844,37 @@ function tick(now) {
 
 function attackMonster(m) {
   if (m.dying) return;
-  const def = MONSTERS[m.type];
-  m.hp -= player.atk;
+  let dmg = Math.max(1, player.atk - m.def);
+  // 무기 강화 +9 이상: 30% 확률로 랜덤 추가 데미지 (크리티컬)
+  let crit = false;
+  const wLvl = equippedWeapon ? (enchantLevels[equippedWeapon] || 0) : 0;
+  if (wLvl >= 9 && Math.random() < 0.30) {
+    const bonus = 1 + Math.floor(Math.random() * (wLvl - 8));
+    dmg += bonus;
+    crit = true;
+  }
+  m.hp -= dmg;
+  m.aggro = true; // 맞으면 본인은 무조건 분노
+  // 잡식: 같은 종이 공격받으면 동족 전부 분노
+  if (m.diet === "omnivore") {
+    for (const e of entities) {
+      if (e.kind === "monster" && e.type === m.type && !e.dying) e.aggro = true;
+    }
+  }
   playSwordSound();
   spriteJab("player", Math.sign(m.x - player.x) || 0, Math.sign(m.y - player.y) || 0);
   spriteHit(m._eid);
-  floatText("dmg", player.atk, m.x, m.y, "-");
+  // 무기 tier에 따라 타격 임팩트 화려해짐
+  const wTier = equippedWeapon ? (ITEMS[equippedWeapon].tier ?? -1) : -1;
+  spriteImpact(m._eid, wTier);
+  floatText(crit ? "crit" : "dmg", dmg, m.x, m.y, crit ? "💥-" : "-");
+  if (crit) pushLog("victory", `💥 크리티컬! ${m.emoji} ${m.name}에게 -${dmg}`);
   if (m.hp <= 0) {
     m.dying = true;
-    pushLog("victory", `${def.emoji} ${def.name} 처치! +💰${def.gold} +🌟${def.xp}xp`);
-    player.gold += def.gold;
-    gainXp(def.xp);
-    const lootKey = Math.random() < 0.35 ? rollLoot(floor) : null;
+    pushLog("victory", `${m.emoji} ${m.name} 처치! +💰${m.gold} +🌟${m.xp}xp`);
+    player.gold += m.gold;
+    gainXp(m.xp);
+    const lootKey = Math.random() < (m.dropRate ?? 0.35) ? rollLoot(floor, m) : null;
     spriteDie(m._eid);
     const dropX = m.x, dropY = m.y;
     setTimeout(() => {
@@ -1306,7 +1886,7 @@ function attackMonster(m) {
       }
     }, 350);
   } else {
-    pushLog("dmg", `${def.emoji} ${def.name}에게 -${player.atk} (${m.hp}/${def.hp})`);
+    pushLog("dmg", `${m.emoji} ${m.name}에게 -${dmg} (${m.hp}/${m.maxHp})`);
   }
 }
 
@@ -1315,7 +1895,8 @@ function pickLoot(e) {
   inventory[e.itemKey] = (inventory[e.itemKey] || 0) + 1;
   playPickupSound();
   pushLog("gold", `${it.emoji} ${it.name} 획득!`);
-  // 자동 사용/장착 옵션은 일단 X. 인벤토리에서 클릭해 사용.
+  recalcStats(); // 장착 중인 장비를 또 주우면 누적 강화 적용
+  autoMerge();   // 같은 색 10개 모이면 자동으로 다음 색 1개로 합성
 }
 
 function gainXp(xp) {
@@ -1339,8 +1920,9 @@ function levelUp() {
 }
 
 function nextFloor() {
-  if (floor >= FLOOR_SPAWNS.length) {
+  if (floor >= FLOOR_TIER_RANGE.length) {
     gameOver = true;
+    tickRunning = false;
     showModal("🏆 클리어!", `별빛드래곤을 무찌르고 던전을 탈출했어요!<br>최종 Lv ${player.level} · 💰${player.gold}`, "다시 시작");
     return;
   }
@@ -1414,7 +1996,6 @@ document.getElementById("modal-btn").addEventListener("click", () => {
 
 /* ═════════════ 시작 ═════════════ */
 init();
-requestAnimationFrame(tick);
 </script>
 </body>
 </html>

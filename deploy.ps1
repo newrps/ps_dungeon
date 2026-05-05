@@ -1,6 +1,6 @@
-# dungeon_rpg 한방 배포: git commit/push + NAS SCP
-# 사용:  .\deploy.ps1            (커밋 메시지 자동)
-#        .\deploy.ps1 "보스 추가" (메시지 지정)
+# dungeon_rpg one-shot deploy: git commit/push + NAS SCP
+# Usage:  .\deploy.ps1                  (auto commit message)
+#         .\deploy.ps1 "fix: bug X"     (custom message)
 
 param(
   [Parameter(Position=0)]
@@ -8,6 +8,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $projectDir = "C:\git\dungeon_rpg"
 $nasUser = "newrps"
 $nasHost = "192.168.123.110"
@@ -48,8 +49,8 @@ if ($remotes) {
   $branch = git rev-parse --abbrev-ref HEAD
   git push -u origin $branch
 } else {
-  Write-Host "[git] remote 없음 - push 생략" -ForegroundColor Yellow
-  Write-Host "       추가하려면: git remote add origin <URL>" -ForegroundColor DarkGray
+  Write-Host "[git] no remote - push skipped" -ForegroundColor Yellow
+  Write-Host "       to add:  git remote add origin <URL>" -ForegroundColor DarkGray
 }
 
 # 4) NAS 배포
