@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Jua&family=Black+Han+Sans&display=swap" rel="stylesheet">
 <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.4/kakao.min.js"></script>
+<script src="https://static.nid.naver.com/js/naveridlogin_js_sdk_2.0.2.js" charset="utf-8"></script>
 <style>
   :root {
     --pink:   #ffb3c6;
@@ -588,7 +589,7 @@
     <p style="font-size: 14px; color: #6b5a72;">소셜로 시작</p>
     <button class="oauth-btn google" id="login-google-btn">🔵 구글로 시작</button>
     <button class="oauth-btn kakao"  id="login-kakao-btn">🟡 카카오로 시작</button>
-    <button class="oauth-btn naver"  id="login-naver-btn" disabled>🟢 네이버 (준비 중)</button>
+    <button class="oauth-btn naver"  id="login-naver-btn">🟢 네이버로 시작</button>
     <p style="font-size: 13px; color: #888; margin: 12px 0 6px;">또는 닉네임으로</p>
     <input id="login-nick" type="text" placeholder="예: 무지개전사" maxlength="16"
       style="width: 100%; padding: 8px; font-size: 16px; border: 2px solid var(--ink); border-radius: 8px; font-family: inherit; box-sizing: border-box; margin: 4px 0 8px; text-align: center;">
@@ -2146,7 +2147,8 @@ const SAVE_PREFIX = "dungeon_rpg_save_v2_";
 const LAST_LOGIN_KEY = "dungeon_rpg_last_login";
 const GOOGLE_CLIENT_ID = "667387516965-t18bo3v0l3t7c808e334la145g1hlufl.apps.googleusercontent.com";
 const KAKAO_JS_KEY = "df3e5f69dbc032a3f78fa806036c978a";
-const NAVER_CLIENT_ID = ""; // 네이버 Client ID 받으면 채우기
+const NAVER_CLIENT_ID = "wwvto33N93LeOfMTTKs7";
+// Client Secret은 클라이언트에 노출하면 보안상 위험 — 백엔드 도입 시에만 사용
 let currentNick = null;     // 저장 슬롯 키 (구글이면 "google:sub", 닉네임이면 그 닉)
 let currentDisplay = null;  // 화면 표시명
 let saveDebounce = null;
@@ -2250,8 +2252,12 @@ window.addEventListener("message", (e) => {
     }
     sessionStorage.removeItem("google_oauth_state");
     if (data.token) handleGoogleToken(data.token);
+  } else if (data.provider === "naver" && data.user) {
+    // 네이버 SDK는 user 정보까지 callback 페이지에서 추출해서 전달
+    const u = data.user;
+    const display = u.nickname || u.name || (u.email ? u.email.split("@")[0] : "네이버유저");
+    enterGame("naver:" + u.id, display);
   }
-  // kakao/naver는 키 받으면 추가
 });
 
 document.getElementById("login-google-btn").addEventListener("click", loginWithGoogle);
@@ -2261,24 +2267,40 @@ if (typeof Kakao !== "undefined" && KAKAO_JS_KEY && !Kakao.isInitialized()) {
   Kakao.init(KAKAO_JS_KEY);
 }
 function loginWithKakao() {
-  if (typeof Kakao === "undefined") { alert("Kakao SDK 로드 실패"); return; }
-  if (!Kakao.isInitialized()) Kakao.init(KAKAO_JS_KEY);
+  console.log("[kakao] login clicked");
+  if (typeof Kakao === "undefined") {
+    alert("❌ Kakao SDK 로드 실패\n광고 차단/네트워크 차단 가능성. 새로고침 또는 다른 브라우저로 시도해주세요.");
+    return;
+  }
+  if (!KAKAO_JS_KEY) { alert("❌ KAKAO_JS_KEY 미설정"); return; }
+  if (!Kakao.isInitialized()) {
+    try { Kakao.init(KAKAO_JS_KEY); }
+    catch (e) { alert("❌ Kakao.init 실패: " + e.message); return; }
+  }
+  console.log("[kakao] initialized:", Kakao.isInitialized());
   Kakao.Auth.login({
     scope: "profile_nickname",
-    success: function () {
+    throughTalk: false,
+    success: function (authObj) {
+      console.log("[kakao] auth success", authObj);
       Kakao.API.request({
         url: "/v2/user/me",
         success: function (res) {
+          console.log("[kakao] user info", res);
           const id = res.id;
           const nick = (res.properties && res.properties.nickname)
             || (res.kakao_account && res.kakao_account.profile && res.kakao_account.profile.nickname)
             || "카카오유저";
           enterGame("kakao:" + id, nick);
         },
-        fail: function (err) { alert("카카오 사용자 조회 실패: " + JSON.stringify(err)); },
+        fail: function (err) {
+          console.error("[kakao] user info fail", err);
+          alert("카카오 사용자 조회 실패: " + JSON.stringify(err));
+        },
       });
     },
     fail: function (err) {
+      console.error("[kakao] login fail", err);
       if (err && err.error !== "access_denied") {
         alert("카카오 로그인 실패: " + JSON.stringify(err));
       }
@@ -2286,6 +2308,31 @@ function loginWithKakao() {
   });
 }
 document.getElementById("login-kakao-btn").addEventListener("click", loginWithKakao);
+
+/* ── Naver OAuth (SDK) ── */
+let naverLoginInstance = null;
+function ensureNaverLogin() {
+  if (naverLoginInstance) return naverLoginInstance;
+  if (typeof naver === "undefined" || !naver.LoginWithNaverId) return null;
+  naverLoginInstance = new naver.LoginWithNaverId({
+    clientId: NAVER_CLIENT_ID,
+    callbackUrl: window.location.origin + "/oauth/naver.html",
+    isPopup: true,
+    callbackHandle: true,
+  });
+  naverLoginInstance.init();
+  return naverLoginInstance;
+}
+function loginWithNaver() {
+  console.log("[naver] login clicked");
+  const inst = ensureNaverLogin();
+  if (!inst) {
+    alert("❌ Naver SDK 로드 실패");
+    return;
+  }
+  inst.authorize();
+}
+document.getElementById("login-naver-btn").addEventListener("click", loginWithNaver);
 function showLoginModal() {
   const bg = document.getElementById("login-modal-bg");
   bg.style.display = "flex";
@@ -2328,6 +2375,12 @@ document.addEventListener("visibilitychange", () => {
       localStorage.removeItem("oauth_pending");
       if (p.provider === "google" && p.token) {
         handleGoogleToken(p.token);
+        return;
+      }
+      if (p.provider === "naver" && p.user) {
+        const u = p.user;
+        const display = u.nickname || u.name || (u.email ? u.email.split("@")[0] : "네이버유저");
+        enterGame("naver:" + u.id, display);
         return;
       }
     } catch(e) {}

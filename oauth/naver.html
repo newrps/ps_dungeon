@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>🟢 네이버 로그인 처리 중...</title>
+<script src="https://static.nid.naver.com/js/naveridlogin_js_sdk_2.0.2.js" charset="utf-8"></script>
 <style>
   body {
     margin: 0; padding: 60px 20px; min-height: 100vh; box-sizing: border-box;
@@ -27,43 +28,50 @@
 <p id="status">잠시만 기다려주세요</p>
 <script>
 (function () {
-  const PROVIDER = "naver";
-  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  const query = new URLSearchParams(window.location.search.replace(/^\?/, ""));
-  const token = hash.get("access_token") || query.get("access_token");
-  const code  = query.get("code") || hash.get("code");
-  const error = hash.get("error") || query.get("error");
-  const state = hash.get("state") || query.get("state");
-
-  // 네이버는 state 파라미터 검증 권장 (CSRF 방지)
-  const expectedState = sessionStorage.getItem("naver_oauth_state");
-  if (state && expectedState && state !== expectedState) {
-    document.getElementById("status").textContent = "❌ state 불일치 — 보안상 거부";
+  const NAVER_CLIENT_ID = "wwvto33N93LeOfMTTKs7";
+  if (typeof naver === "undefined" || !naver.LoginWithNaverId) {
+    document.getElementById("status").textContent = "❌ Naver SDK 로드 실패";
     return;
   }
-  sessionStorage.removeItem("naver_oauth_state");
+  const naverLogin = new naver.LoginWithNaverId({
+    clientId: NAVER_CLIENT_ID,
+    callbackUrl: window.location.origin + "/oauth/naver.html",
+    isPopup: true,
+    callbackHandle: true,
+  });
+  naverLogin.init();
 
-  const payload = { type: "oauth-callback", provider: PROVIDER, token, code, error, state };
-
-  if (window.opener && !window.opener.closed) {
-    try {
-      window.opener.postMessage(payload, window.location.origin);
-      document.getElementById("status").textContent = "✅ 로그인 완료! 창을 닫는 중...";
-      setTimeout(() => window.close(), 400);
-    } catch (e) {
-      document.getElementById("status").textContent = "❌ 부모 창 통신 실패: " + e.message;
+  naverLogin.getLoginStatus(function (status) {
+    if (!status) {
+      document.getElementById("status").textContent = "❌ 로그인 실패 또는 취소";
+      setTimeout(() => { try { window.close(); } catch(e){} window.location.href = "/"; }, 800);
+      return;
     }
-  } else {
-    if (token || code) {
-      localStorage.setItem("oauth_pending", JSON.stringify({
-        ...payload, time: Date.now()
-      }));
+    const u = naverLogin.user || {};
+    const payload = {
+      type: "oauth-callback",
+      provider: "naver",
+      user: {
+        id: u.getId ? u.getId() : u.id,
+        nickname: u.getNickName ? u.getNickName() : u.nickname,
+        name: u.getName ? u.getName() : u.name,
+        email: u.getEmail ? u.getEmail() : u.email,
+      },
+    };
+    if (window.opener && !window.opener.closed) {
+      try {
+        window.opener.postMessage(payload, window.location.origin);
+        document.getElementById("status").textContent = "✅ 로그인 완료! 창을 닫는 중...";
+        setTimeout(() => window.close(), 400);
+      } catch (e) {
+        document.getElementById("status").textContent = "❌ 부모 창 통신 실패: " + e.message;
+      }
+    } else {
+      localStorage.setItem("oauth_pending", JSON.stringify({ ...payload, time: Date.now() }));
+      document.getElementById("status").textContent = "✅ 메인으로 돌아가는 중...";
+      setTimeout(() => { window.location.href = "/"; }, 600);
     }
-    document.getElementById("status").textContent = error
-      ? "❌ 로그인 취소/실패 — 메인으로 돌아갑니다"
-      : "✅ 메인으로 돌아가는 중...";
-    setTimeout(() => { window.location.href = "/"; }, 600);
-  }
+  });
 })();
 </script>
 </body>
