@@ -122,9 +122,9 @@
   }
   .sprite {
     position: absolute;
-    /* hitbox를 cell보다 12px 크게 — transition 중 sprite를 클릭 놓치는 문제 보정 */
-    top: -6px; left: -6px;
-    width: calc(var(--tile) + 12px); height: calc(var(--tile) + 12px);
+    /* hitbox = cell과 정확히 일치 — 클릭 정확도 우선 */
+    top: 0; left: 0;
+    width: var(--tile); height: var(--tile);
     display: flex; align-items: center; justify-content: center;
     line-height: 1; font-size: calc(var(--tile) * 0.85);
     pointer-events: none;
@@ -2205,41 +2205,13 @@ dungeonEl.addEventListener("click", (e) => {
   const tx = +tile.dataset.x, ty = +tile.dataset.y;
   const t = tileAt(tx, ty);
   if (t === "#") return;
-  // sprite 클릭은 sprite 자체 핸들러가 처리 (stopPropagation). 여기로 오면 빈 타일.
+  // sprite 클릭은 sprite 자체 핸들러가 처리 (stopPropagation). 여기로 오면 tile.
   const ent = entityAt(tx, ty);
   if (ent && ent.kind === "monster" && !ent.dying) {
     selectMonster(ent);
     return;
   }
-  if (ent && ent.kind === "loot") {
-    // loot 정확히 클릭 — 그쪽으로 path
-    attackTarget = null;
-    const p = findPath(player.x, player.y, tx, ty);
-    if (p) path = p;
-    return;
-  }
-  // 안전망 1: 클릭 옆 1칸에 loot이 정확히 1개 있으면 그 loot으로 path
-  // (sprite hitbox가 cell보다 커서 가장자리 클릭이 옆 tile에 떨어지는 보정)
-  const adjLoot = entities.filter(e =>
-    e.kind === "loot" && Math.abs(e.x - tx) + Math.abs(e.y - ty) === 1
-  );
-  if (adjLoot.length === 1) {
-    attackTarget = null;
-    const lootE = adjLoot[0];
-    const p = findPath(player.x, player.y, lootE.x, lootE.y);
-    if (p) path = p;
-    return;
-  }
-  // 안전망 2: 클릭 옆 1칸에 monster가 정확히 1마리면 그 적 선택
-  const adj = entities.filter(e =>
-    e.kind === "monster" && !e.dying &&
-    Math.abs(e.x - tx) + Math.abs(e.y - ty) === 1
-  );
-  if (adj.length === 1) {
-    selectMonster(adj[0]);
-    return;
-  }
-  // 빈 칸 → 이동
+  // 빈 칸 / loot 칸 모두 그 좌표로 이동 (loot은 도착 시 자동 픽업)
   attackTarget = null;
   const p = findPath(player.x, player.y, tx, ty);
   if (p) path = p;
