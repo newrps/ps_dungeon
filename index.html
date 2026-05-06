@@ -1132,8 +1132,8 @@ function loadFloor(opts = {}) {
     if (bx >= 0) {
       const boss = createMonster(bossType, 6, bx, by); // 보스는 항상 보라색(tier 6)
       boss.isBoss = true;
-      // 보스 전용 stat 오버라이드 (tier 배수 무시)
-      boss.hp = boss.maxHp = 1000;
+      // 보스 전용 stat 오버라이드 (tier 배수 무시) — 소 HP의 100배
+      boss.hp = boss.maxHp = 50000;
       boss.atk = 20;
       entities.push(boss);
     }
