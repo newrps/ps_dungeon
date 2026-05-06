@@ -1212,10 +1212,21 @@ const spritesEl = document.getElementById("sprites");
 dungeonEl.style.gridTemplateColumns = `repeat(${VIEW_COLS}, var(--tile))`;
 dungeonEl.style.gridTemplateRows    = `repeat(${VIEW_ROWS}, var(--tile))`;
 
-// var(--tile) 픽셀값을 동적으로 — 모바일에서 줄어듦
+// var(--tile) 픽셀값을 동적으로 — clamp/min/calc 표현식까지 정확히 측정
 function readTilePx() {
-  const v = getComputedStyle(document.documentElement).getPropertyValue('--tile');
-  return parseFloat(v) || 38;
+  // 1순위: 실제 .tile element 사이즈 (가장 정확)
+  const t = document.querySelector('.tile');
+  if (t) {
+    const w = t.getBoundingClientRect().width;
+    if (w > 0) return w;
+  }
+  // 2순위: probe element로 var(--tile) 계산값 측정
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute; visibility:hidden; width:var(--tile); height:0; pointer-events:none;';
+  document.body.appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  return w || 38;
 }
 let TILE_PX = readTilePx();
 const tilesArr = [];
@@ -1230,6 +1241,8 @@ function ensureTiles() {
     dungeonEl.insertBefore(div, spritesEl);
     tilesArr.push(div);
   }
+  // 첫 .tile 생성 후 정확한 픽셀값으로 다시 측정
+  TILE_PX = readTilePx();
 }
 
 function draw() {
