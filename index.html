@@ -133,6 +133,24 @@
   }
   .sprites.nojitter .sprite { transition: none; }
 
+  /* 원숭이가 던지는 투사체 */
+  .projectile {
+    position: absolute;
+    top: 0; left: 0;
+    width: var(--tile); height: var(--tile);
+    display: flex; align-items: center; justify-content: center;
+    font-size: calc(var(--tile) * 0.55);
+    pointer-events: none;
+    z-index: 5;
+    transition: transform 0.45s linear;
+    will-change: transform;
+    animation: spin 0.45s linear;
+  }
+  @keyframes spin {
+    from { rotate: 0deg; }
+    to   { rotate: 540deg; }
+  }
+
   /* 플레이어 장착 — 캐릭터가 손에 든 모양 */
   .equip-weapon, .equip-armor {
     position: absolute;
@@ -1480,6 +1498,27 @@ function spriteDie(key) {
   const s = sprites.get(key);
   if (s) s.el.classList.add("die");
 }
+// 원거리 투사체 발사 — 0.45초 동안 to 좌표로 슬라이드, 도착 시 onHit 호출
+function shootProjectile(fromX, fromY, toX, toY, emoji, onHit) {
+  const startVx = fromX - camX, startVy = fromY - camY;
+  const endVx   = toX   - camX, endVy   = toY   - camY;
+  if (startVx < -2 || startVy < -2 || startVx > VIEW_COLS + 2 || startVy > VIEW_ROWS + 2) return;
+  const p = document.createElement("div");
+  p.className = "projectile";
+  p.textContent = emoji;
+  p.style.transition = "none";
+  p.style.transform = `translate(${startVx * TILE_PX}px, ${startVy * TILE_PX}px)`;
+  spritesEl.appendChild(p);
+  // 다음 frame에 transition 켜고 목적지로
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    p.style.transition = "";
+    p.style.transform = `translate(${endVx * TILE_PX}px, ${endVy * TILE_PX}px)`;
+  }));
+  setTimeout(() => {
+    p.remove();
+    if (onHit) onHit();
+  }, 460);
+}
 // 무기 tier별 타격 임팩트 — 빨강(0) ~ 보라(6) ~ 무지개(7)
 function spriteImpact(key, tier) {
   const s = sprites.get(key);
@@ -2016,6 +2055,41 @@ function tick(now) {
     if (m.dying) continue;
     const dx = player.x - m.x, dy = player.y - m.y;
     const dist = Math.abs(dx) + Math.abs(dy);
+    // 🐵 원숭이: 원거리 🍌 투척 (2~5칸 거리에서 발사)
+    if (m.type === "monkey" && m.aggro && dist >= 2 && dist <= 5) {
+      if (now - m.lastAttack >= m.speed * 1.8) {
+        m.lastAttack = now;
+        spriteJab(m._eid, Math.sign(dx) || 0, Math.sign(dy) || 0);
+        const sourceX = m.x, sourceY = m.y;
+        const targetX = player.x, targetY = player.y;
+        const projAtk = m.atk;
+        const projEmoji = m.emoji, projName = m.name;
+        shootProjectile(sourceX, sourceY, targetX, targetY, "🍌", () => {
+          if (gameOver) return;
+          // 도착 시 player가 그 자리에 있으면 데미지 (피하면 회피)
+          if (player.x !== targetX || player.y !== targetY) {
+            pushLog("info", `🍌 회피!`);
+            return;
+          }
+          const dmgAmt = Math.max(1, projAtk - player.def);
+          player.hp -= dmgAmt;
+          spriteHit("player");
+          playHurtSound();
+          floatText("dmg", dmgAmt, player.x, player.y, "-");
+          pushLog("dmg", `${projEmoji} ${projName}의 🍌 투척! -${dmgAmt} HP`);
+          if (player.hp <= 0) {
+            player.hp = 0;
+            gameOver = true;
+            tickRunning = false;
+            updateStats();
+            const lossPreview = Math.floor(player.gold * 0.3);
+            showModal("😢 GAME OVER", `B${floor}층에서 쓰러졌어요...<br>💰 -${lossPreview} 골드 / 인벤 손실<br>장비·레벨은 유지`, "💀 부활");
+          }
+          updateStats();
+        });
+      }
+      continue;
+    }
     // 인접 → 공격
     if (dist === 1) {
       if (now - m.lastAttack >= m.speed * 1.4) {
