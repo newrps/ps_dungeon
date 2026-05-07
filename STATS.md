@@ -22,12 +22,22 @@
 - ATK +1 (base)
 - 다음 레벨 XP = `floor(현재 xpNext × 1.5)`
 
-### 이동·공격 타이밍
-| 상수 | 값 (ms) | 의미 |
+### 이동·공격 타이밍 (픽셀 기반 자유 이동)
+| 상수 | 값 | 의미 |
 |---|---|---|
-| `PLAYER_MOVE_MS` | 640 | 한 칸 이동 쿨다운 (sprite transition과 일치) |
-| `PLAYER_ATTACK_MS` | 280 | 공격 쿨다운 |
-| `HOME_HEAL_MS` | 700 | 집 위에서 HP +2 회복 간격 |
+| `PLAYER_SPEED_TPS` | 5 tile/sec | 플레이어 이동속도 (시간 기반, 부드럽게) |
+| `PLAYER_ATTACK_MS` | 280 ms | 공격 쿨다운 |
+| `HOME_HEAL_MS` | 700 ms | 집 위에서 HP +2 회복 간격 |
+| `ATTACK_RANGE` | 1.2 tile | 근접 공격 사거리 (중심간 거리) |
+| `PICKUP_RANGE` | 0.6 tile | 아이템 픽업 사거리 |
+| `MONKEY_THROW_MIN/MAX` | 2 / 5 tile | 원숭이 🍌 사거리 |
+| `PROJECTILE_HIT_R` | 0.7 tile | 바나나 명중 판정 반경 |
+| `HITBOX_HALF` | 0.35 tile | 플레이어/몹 hitbox 반지름 (0.7×0.7 박스) |
+
+이동: tile 좌표가 **float** (예 `player.x = 5.5` = 두 cell 사이). 매 프레임 `delta time × speed`만큼 보간 이동. 클릭 → BFS는 그대로지만 정수 waypoint 사이를 매끄럽게 따라감.
+충돌: 매 프레임 hitbox 4 코너를 grid 샘플링 (`canMoveTo`). 한쪽 막히면 sliding (몹).
+카메라: dead-zone 폐기, 매 프레임 플레이어 중앙 정렬 (float).
+몹 AI: 추격 시 정규화 벡터 × `1000/m.speed` t/s. 랜덤 시 1.2~3.4초마다 새 방향 (속도 0.4×).
 
 ---
 

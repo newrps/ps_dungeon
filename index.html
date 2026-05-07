@@ -77,13 +77,26 @@
 
   /* ───── 던전 ───── */
   .dungeon {
-    display: grid;
     background: var(--ink);
     border: 4px solid var(--ink); border-radius: 12px;
     padding: 4px;
     box-shadow: 0 6px 0 var(--ink);
     position: relative;
     z-index: 1;
+    width:  calc(var(--tile) * 16 + 8px);
+    height: calc(var(--tile) * 12 + 8px);
+    overflow: hidden;
+  }
+  /* tile-layer — 17×13 buffer (한 칸씩 여분), 서브타일 transform 으로 스크롤 */
+  .tile-layer {
+    position: absolute;
+    top: 4px; left: 4px;
+    width:  calc(var(--tile) * 17);
+    height: calc(var(--tile) * 13);
+    display: grid;
+    grid-template-columns: repeat(17, var(--tile));
+    grid-template-rows:    repeat(13, var(--tile));
+    will-change: transform;
   }
   .tile {
     width: var(--tile); height: var(--tile);
@@ -128,10 +141,9 @@
     display: flex; align-items: center; justify-content: center;
     line-height: 1; font-size: calc(var(--tile) * 0.85);
     pointer-events: none;
-    transition: transform 640ms cubic-bezier(.4, .0, .2, 1);
+    /* 픽셀 기반 자유 이동 — transition 없이 매 프레임 transform 직접 갱신 */
     will-change: transform;
   }
-  .sprites.nojitter .sprite { transition: none; }
 
   /* 원숭이가 던지는 투사체 */
   .projectile {
@@ -689,6 +701,7 @@
 </div>
 
 <div class="dungeon" id="dungeon">
+  <div class="tile-layer" id="tile-layer"></div>
   <canvas class="minimap" id="minimap" width="120" height="240"></canvas>
   <div class="sprites" id="sprites"></div>
 </div>
@@ -718,37 +731,26 @@
 // 한반도 형태 큰 월드 (120x240 — 4배 면적)
 const WORLD_COLS = 120, WORLD_ROWS = 240;
 const VIEW_COLS = 16, VIEW_ROWS = 12;
+const VIEW_BUF_COLS = 17, VIEW_BUF_ROWS = 13; // tile-layer 한 칸씩 여분 (서브타일 스크롤용)
 const COLS = WORLD_COLS, ROWS = WORLD_ROWS;
 
-// 카메라 (dead-zone)
+// 카메라 — 픽셀 기반(float). 플레이어를 부드럽게 따라감 (dead-zone 폐기)
 let camX = 0, camY = 0;
 let cameraInited = false;
 function updateCamera() {
-  const prevX = camX, prevY = camY;
+  // 플레이어 중심을 viewport 중앙에 — player.x/y는 cell 좌상단 좌표라
+  // 중심은 player.x + 0.5. viewport 중심은 VIEW_COLS/2.
+  let targetX = (player.x + 0.5) - VIEW_COLS / 2;
+  let targetY = (player.y + 0.5) - VIEW_ROWS / 2;
+  // 월드 경계로 clamp
+  targetX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, targetX));
+  targetY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, targetY));
   if (!cameraInited) {
-    // 첫 프레임: 플레이어를 viewport 중앙에 배치
-    camX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, player.x - Math.floor(VIEW_COLS / 2)));
-    camY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, player.y - Math.floor(VIEW_ROWS / 2)));
+    camX = targetX; camY = targetY;
     cameraInited = true;
   } else {
-    // dead-zone: 플레이어가 가장자리 margin 안으로 들어가면 카메라 이동
-    const marginX = 5, marginY = 4;
-    const vx = player.x - camX, vy = player.y - camY;
-    if (vx < marginX) camX = player.x - marginX;
-    else if (vx > VIEW_COLS - 1 - marginX) camX = player.x - (VIEW_COLS - 1 - marginX);
-    if (vy < marginY) camY = player.y - marginY;
-    else if (vy > VIEW_ROWS - 1 - marginY) camY = player.y - (VIEW_ROWS - 1 - marginY);
-    camX = Math.max(0, Math.min(WORLD_COLS - VIEW_COLS, camX));
-    camY = Math.max(0, Math.min(WORLD_ROWS - VIEW_ROWS, camY));
-  }
-  // 카메라가 점프했으면 sprite transition을 잠시 꺼서 타일과 동기화
-  // (이렇게 안 하면 loot 같은 정적 sprite가 카메라 따라 슬라이드해서 어색)
-  if ((prevX !== camX || prevY !== camY) && typeof spritesEl !== "undefined" && spritesEl) {
-    spritesEl.classList.add("nojitter");
-    if (window._nojitterTimer) clearTimeout(window._nojitterTimer);
-    window._nojitterTimer = setTimeout(() => {
-      spritesEl.classList.remove("nojitter");
-    }, 80);
+    // 매 프레임 그대로 따라감 (player가 이미 부드럽게 움직이니 lerp 불필요)
+    camX = targetX; camY = targetY;
   }
 }
 
@@ -1106,10 +1108,9 @@ function loadFloor(opts = {}) {
     }
   }
   grid[homeY][homeX] = "H";
-  // keepPos면 player가 통과 불가 칸에 있는지 검증 — 위험하면 home으로 fallback
+  // keepPos면 player가 통과 불가 칸(또는 hitbox가 막힘)에 있는지 검증 — 위험하면 home으로 fallback
   if (opts.keepPos) {
-    const t = grid[player.y]?.[player.x];
-    if (!t || t === "~" || t === "#" || t === "R") {
+    if (!canMoveTo(player.x, player.y)) {
       player.x = homeX; player.y = homeY;
     }
   }
@@ -1165,23 +1166,38 @@ function randomFloorTile() {
     const x = Math.floor(Math.random() * WORLD_COLS);
     const y = Math.floor(Math.random() * WORLD_ROWS);
     if (grid[y][x] !== ".") continue;
-    if (Math.abs(x - player.x) + Math.abs(y - player.y) < 5) continue;
+    if (Math.abs(x - Math.floor(player.x)) + Math.abs(y - Math.floor(player.y)) < 5) continue;
     if (isInSafeZone(x, y)) continue; // 집 근처는 안전 지대
-    if (entities.some(e => e.x === x && e.y === y)) continue;
+    // entity 좌표 float — 같은 cell에 있는지 floor로 검사
+    if (entities.some(e => Math.floor(e.x) === x && Math.floor(e.y) === y)) continue;
     return { x, y };
   }
   return null;
 }
 function entityAt(x, y) {
-  return entities.find(e => e.x === x && e.y === y);
+  // x, y는 정수 cell index. 같은 cell의 entity 찾기 (float 좌표는 floor로 비교).
+  return entities.find(e => Math.floor(e.x) === x && Math.floor(e.y) === y);
 }
 function tileAt(x, y) {
-  if (x < 0 || y < 0 || x >= COLS || y >= ROWS) return "#";
-  return grid[y][x];
+  const ix = Math.floor(x), iy = Math.floor(y);
+  if (ix < 0 || iy < 0 || ix >= COLS || iy >= ROWS) return "#";
+  return grid[iy][ix];
 }
 function passable(x, y) {
   const t = tileAt(x, y);
   return t === "." || t === "D" || t === ">" || t === "f" || t === "H" || t === "T";
+}
+// 픽셀 기반 hitbox 체크 — entity의 4 코너가 모두 통과 가능해야 OK.
+// x, y는 cell 좌상단 좌표 (float). 중심은 x+0.5, y+0.5.
+const HITBOX_HALF = 0.35; // tile 단위 (반지름 0.35 = 박스 0.7×0.7)
+function canMoveTo(x, y) {
+  const cx = x + 0.5, cy = y + 0.5;
+  // 4 코너
+  if (!passable(cx - HITBOX_HALF, cy - HITBOX_HALF)) return false;
+  if (!passable(cx + HITBOX_HALF, cy - HITBOX_HALF)) return false;
+  if (!passable(cx - HITBOX_HALF, cy + HITBOX_HALF)) return false;
+  if (!passable(cx + HITBOX_HALF, cy + HITBOX_HALF)) return false;
+  return true;
 }
 
 // ── 안전 지대 (집 주변) ──
@@ -1215,8 +1231,8 @@ function findPath(sx, sy, tx, ty) {
       const nx = x + dx, ny = y + dy, k = key(nx, ny);
       if (seen.has(k)) continue;
       if (!passable(nx, ny)) continue;
-      // 다른 적이 막고 있으면 통과 X (단 목적지인 경우 OK)
-      if (!(nx === tx && ny === ty) && entities.some(e => e.kind === "monster" && e.x === nx && e.y === ny)) continue;
+      // 다른 적이 막고 있으면 통과 X (단 목적지인 경우 OK) — float 좌표는 floor로 비교
+      if (!(nx === tx && ny === ty) && entities.some(e => e.kind === "monster" && !e.dying && Math.floor(e.x) === nx && Math.floor(e.y) === ny)) continue;
       seen.add(k); came.set(k, key(x, y));
       q.push([nx, ny]);
     }
@@ -1225,10 +1241,9 @@ function findPath(sx, sy, tx, ty) {
 }
 
 /* ═════════════ 렌더 ═════════════ */
-const dungeonEl = document.getElementById("dungeon");
-const spritesEl = document.getElementById("sprites");
-dungeonEl.style.gridTemplateColumns = `repeat(${VIEW_COLS}, var(--tile))`;
-dungeonEl.style.gridTemplateRows    = `repeat(${VIEW_ROWS}, var(--tile))`;
+const dungeonEl  = document.getElementById("dungeon");
+const tileLayerEl = document.getElementById("tile-layer");
+const spritesEl  = document.getElementById("sprites");
 
 // var(--tile) 픽셀값을 동적으로 — clamp/min/calc 표현식까지 정확히 측정
 function readTilePx() {
@@ -1247,16 +1262,16 @@ function readTilePx() {
   return w || 38;
 }
 let TILE_PX = readTilePx();
-const tilesArr = [];
+const tilesArr = []; // 17×13 buffer
 
 function ensureTiles() {
-  if (tilesArr.length === VIEW_ROWS * VIEW_COLS) return;
+  if (tilesArr.length === VIEW_BUF_ROWS * VIEW_BUF_COLS) return;
   tilesArr.forEach(t => t.remove());
   tilesArr.length = 0;
-  for (let i = 0; i < VIEW_ROWS * VIEW_COLS; i++) {
+  for (let i = 0; i < VIEW_BUF_ROWS * VIEW_BUF_COLS; i++) {
     const div = document.createElement("div");
     div.className = "tile";
-    dungeonEl.insertBefore(div, spritesEl);
+    tileLayerEl.appendChild(div);
     tilesArr.push(div);
   }
   // 첫 .tile 생성 후 정확한 픽셀값으로 다시 측정
@@ -1266,10 +1281,17 @@ function ensureTiles() {
 function draw() {
   updateCamera();
   ensureTiles();
-  for (let vy = 0; vy < VIEW_ROWS; vy++) {
-    for (let vx = 0; vx < VIEW_COLS; vx++) {
-      const x = camX + vx, y = camY + vy;
-      const div = tilesArr[vy * VIEW_COLS + vx];
+  // 카메라 정수부 = 좌상단 cell, 분수부 = 서브타일 offset
+  const baseX = Math.floor(camX);
+  const baseY = Math.floor(camY);
+  const fracX = camX - baseX;
+  const fracY = camY - baseY;
+  // tile-layer 자체를 -frac만큼 밀어서 부드럽게 스크롤
+  tileLayerEl.style.transform = `translate(${-fracX * TILE_PX}px, ${-fracY * TILE_PX}px)`;
+  for (let vy = 0; vy < VIEW_BUF_ROWS; vy++) {
+    for (let vx = 0; vx < VIEW_BUF_COLS; vx++) {
+      const x = baseX + vx, y = baseY + vy;
+      const div = tilesArr[vy * VIEW_BUF_COLS + vx];
       div.dataset.x = x; div.dataset.y = y;
 
       let cls = "tile";
@@ -1452,28 +1474,12 @@ function syncSprites() {
 
 function selectMonster(ent) {
   if (gameOver || !ent || ent.dying || !entities.includes(ent)) return;
-  const ddx = ent.x - player.x, ddy = ent.y - player.y;
-  if (Math.abs(ddx) + Math.abs(ddy) === 1) {
-    attackTarget = ent;
+  attackTarget = ent;
+  // 사거리 안이면 path 비워서 즉시 공격, 멀면 tick에서 BFS path 계산
+  if (dist2(player.x, player.y, ent.x, ent.y) <= ATTACK_RANGE) {
     path = [];
-    return;
-  }
-  let bestPath = null;
-  for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-    const ax = ent.x + dx, ay = ent.y + dy;
-    if (!passable(ax, ay)) continue;
-    if (entities.some(o => o.kind === "monster" && !o.dying && o !== ent && o.x === ax && o.y === ay)) continue;
-    if (player.x === ax && player.y === ay) {
-      attackTarget = ent;
-      path = [];
-      return;
-    }
-    const p = findPath(player.x, player.y, ax, ay);
-    if (p && (!bestPath || p.length < bestPath.length)) bestPath = p;
-  }
-  if (bestPath) {
-    path = bestPath;
-    attackTarget = ent;
+  } else {
+    path = []; // tick이 자동으로 재계산
   }
 }
 function spriteHit(key) {
@@ -1670,8 +1676,6 @@ function goHome() {
   path = [];
   attackTarget = null;
   cameraInited = false;
-  spritesEl.classList.add("nojitter");
-  setTimeout(() => spritesEl.classList.remove("nojitter"), 80);
   pushLog("victory", "🏠 집으로 귀환! HP 풀회복.");
   draw();
   updateStats();
@@ -1959,120 +1963,146 @@ function floatText(cls, n, x, y, prefix = "") {
 }
 
 /* ═════════════ 게임 루프 ═════════════ */
-const PLAYER_MOVE_MS    = 640;  // 한 칸 이동 시간 (sprite transition과 일치)
+const PLAYER_SPEED_TPS  = 5;    // 플레이어 이동속도 (tile/sec)
 const PLAYER_ATTACK_MS  = 280;  // 공격 cooldown
 const HOME_HEAL_MS      = 700;  // 집 위에서 HP 회복 간격
-let lastPlayerMove = 0, lastPlayerAttack = 0, lastHomeHeal = 0;
-let attackTarget = null;        // 클릭한 공격 대상 (인접 도달 시 한 번 공격)
+const ATTACK_RANGE      = 1.2;  // 공격 사거리 (tile, 중심간 거리)
+const PICKUP_RANGE      = 0.6;  // 아이템 픽업 사거리
+const MONKEY_THROW_MIN  = 2.0;  // 원숭이 바나나 최소·최대 사거리
+const MONKEY_THROW_MAX  = 5.0;
+const PROJECTILE_HIT_R  = 0.7;  // 바나나 명중 판정 반경
+const SAFE_ZONE_PAD     = 0.2;  // 몹이 안전지대로 약간 못 비집고 들어오게 (집 1칸 안전 보장)
+
+let lastPlayerAttack = 0, lastHomeHeal = 0;
+let lastTickTime = 0;
+let attackTarget = null;        // 클릭한 공격 대상 (사거리 도달 시 자동 공격)
 let tickRunning = false;
 function startTick() {
   if (tickRunning) return;
   tickRunning = true;
+  lastTickTime = 0;
   requestAnimationFrame(tick);
+}
+
+// 두 entity / 좌표 간 중심거리 (tile 단위)
+function dist2(ax, ay, bx, by) {
+  return Math.hypot((bx + 0.5) - (ax + 0.5), (by + 0.5) - (ay + 0.5));
+}
+
+// rescue — 갇힌 플레이어를 가까운 통과 가능 칸으로
+function rescuePlayer() {
+  const stuckTile = tileAt(player.x + 0.5, player.y + 0.5);
+  let rescued = false;
+  outer: for (let r = 1; r <= 8; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+        const nx = Math.floor(player.x) + dx, ny = Math.floor(player.y) + dy;
+        if (canMoveTo(nx, ny)) {
+          player.x = nx; player.y = ny;
+          rescued = true;
+          break outer;
+        }
+      }
+    }
+  }
+  if (!rescued) { player.x = homeX; player.y = homeY; }
+  path = []; attackTarget = null;
+  console.warn("[rescue] player was on impassable tile:", stuckTile, "→ moved to", player.x, player.y);
 }
 
 function tick(now) {
   if (gameOver) { tickRunning = false; return; }
-  // 0-z) 플레이어가 통과 불가 칸(물·바위·벽) 위에 있으면 가장 가까운 통과 가능 칸으로 살짝 이동
-  // (예전엔 집으로 순간이동시켰지만 갑자기 멀리 튀는 게 어색해서 1칸씩만 밀어냄)
-  if (!passable(player.x, player.y)) {
-    const stuckTile = tileAt(player.x, player.y);
-    let rescued = false;
-    outer: for (let r = 1; r <= 6; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.abs(dx) + Math.abs(dy) !== r) continue;
-          const nx = player.x + dx, ny = player.y + dy;
-          if (passable(nx, ny)) {
-            player.x = nx; player.y = ny;
-            rescued = true;
-            break outer;
-          }
-        }
-      }
+  // dt — 1프레임 시간 (초). 페이지 백그라운드 후 첫 프레임은 dt가 크니까 0.05로 clamp.
+  const dt = lastTickTime === 0 ? 0 : Math.min(0.05, (now - lastTickTime) / 1000);
+  lastTickTime = now;
+
+  // 0-z) 갇혔으면 살려내기 (경계나 grid 변형으로 통과 불가 칸에 빠진 경우)
+  if (!canMoveTo(player.x, player.y)) rescuePlayer();
+
+  // 0-a) 발 밑 loot 픽업 (거리 기반)
+  for (let i = entities.length - 1; i >= 0; i--) {
+    const e = entities[i];
+    if (e.kind !== "loot") continue;
+    if (dist2(player.x, player.y, e.x, e.y) < PICKUP_RANGE) {
+      pickLoot(e);
+      entities.splice(i, 1);
+      spriteRemove(e._eid);
     }
-    if (!rescued) { player.x = homeX; player.y = homeY; }
-    path = []; attackTarget = null;
-    console.warn("[rescue] player was on impassable tile:", stuckTile, "→ moved to", player.x, player.y);
   }
-  // 0-a) 플레이어 발 밑에 loot이 있으면 즉시 픽업
-  //      (몹 죽인 자리에 떨어진 loot이 이미 그 자리 위에 있는 경우)
-  const lootHere = entities.find(e => e.kind === "loot" && e.x === player.x && e.y === player.y);
-  if (lootHere) {
-    pickLoot(lootHere);
-    entities = entities.filter(e => e !== lootHere);
-    spriteRemove(lootHere._eid);
-  }
-  // 0) 집 위에 있으면 천천히 HP 회복
-  if (tileAt(player.x, player.y) === "H" && player.hp < player.maxHp && now - lastHomeHeal >= HOME_HEAL_MS) {
+
+  // 0-b) 집 위 HP 회복 — 플레이어 중심이 집 칸 안에 있을 때
+  const footTile = tileAt(player.x + 0.5, player.y + 0.5);
+  if (footTile === "H" && player.hp < player.maxHp && now - lastHomeHeal >= HOME_HEAL_MS) {
     const heal = Math.min(2, player.maxHp - player.hp);
     player.hp += heal;
     lastHomeHeal = now;
     floatText("heal", heal, player.x, player.y, "+");
   }
-  // 1) 공격 타깃이 살아있는 한 추격 + 인접 시 자동 공격 (죽으면 자동 해제)
-  let attacked = false;
+
+  // 1) 공격 타깃 — 사거리 안이면 공격, 멀면 path 계산해서 추격
+  let inAttackRange = false;
   if (attackTarget) {
     if (attackTarget.dying || !entities.includes(attackTarget)) {
       attackTarget = null;
     } else {
-      const tdx = attackTarget.x - player.x, tdy = attackTarget.y - player.y;
-      if (Math.abs(tdx) + Math.abs(tdy) === 1) {
-        // 인접 — 공격 (cooldown 따라 반복)
+      const d = dist2(player.x, player.y, attackTarget.x, attackTarget.y);
+      if (d <= ATTACK_RANGE) {
         if (now - lastPlayerAttack >= PLAYER_ATTACK_MS) {
           attackMonster(attackTarget);
           lastPlayerAttack = now;
         }
-        attacked = true; // 인접 동안 이동 정지
+        inAttackRange = true; // 사거리 안 → 이동 정지
       } else if (path.length === 0) {
-        // 적이 이동/도망 — 인접 칸까지 추격 path 재계산
-        let bestPath = null;
-        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-          const ax = attackTarget.x + dx, ay = attackTarget.y + dy;
-          if (!passable(ax, ay)) continue;
-          if (entities.some(o => o.kind === "monster" && !o.dying && o !== attackTarget && o.x === ax && o.y === ay)) continue;
-          if (player.x === ax && player.y === ay) { bestPath = []; break; }
-          const p = findPath(player.x, player.y, ax, ay);
-          if (p && (!bestPath || p.length < bestPath.length)) bestPath = p;
-        }
-        if (bestPath && bestPath.length > 0) path = bestPath;
+        // 추격 path 재계산 — 적의 cell까지 BFS
+        const sx = Math.floor(player.x), sy = Math.floor(player.y);
+        const tx = Math.floor(attackTarget.x), ty = Math.floor(attackTarget.y);
+        const p = findPath(sx, sy, tx, ty);
+        if (p && p.length > 0) path = p;
       }
     }
   }
-  // 2) 경로 따라 이동 (공격 중이 아닐 때만)
-  if (!attacked && path.length > 0 && now - lastPlayerMove >= PLAYER_MOVE_MS) {
-    const [nx, ny] = path[0];
-    // 다음 칸 검사 — 적 막혔으면 path 무효
-    const blocker = entityAt(nx, ny);
-    if (blocker && blocker.kind === "monster" && !blocker.dying) {
-      path = []; // 다음 tick에 자동 공격
-    } else if (!passable(nx, ny)) {
-      path = [];
-    } else {
-      player.x = nx; player.y = ny;
+
+  // 2) path 따라 부드럽게 이동 (공격 중이 아닐 때만)
+  if (!inAttackRange && path.length > 0 && dt > 0) {
+    const [tx, ty] = path[0];
+    // 현재 위치 → 목표 cell의 좌상단 좌표로 이동
+    const dx = tx - player.x;
+    const dy = ty - player.y;
+    const remaining = Math.hypot(dx, dy);
+    if (remaining < 0.05) {
+      // waypoint 도착
+      player.x = tx; player.y = ty;
       path.shift();
-      lastPlayerMove = now;
-      // 아이템 줍기
-      if (blocker && blocker.kind === "loot") {
-        pickLoot(blocker);
-        entities = entities.filter(e => e !== blocker);
-        spriteRemove(blocker._eid);
-      }
-      // 계단
-      if (tileAt(player.x, player.y) === ">") {
+      // 계단 도착?
+      if (tileAt(player.x + 0.5, player.y + 0.5) === ">") {
         path = [];
         nextFloor();
+        return;
+      }
+    } else {
+      const step = PLAYER_SPEED_TPS * dt;
+      const move = Math.min(remaining, step);
+      const nx = player.x + (dx / remaining) * move;
+      const ny = player.y + (dy / remaining) * move;
+      if (canMoveTo(nx, ny)) {
+        player.x = nx; player.y = ny;
+      } else {
+        // 막힘 — path 무효화 (다음 tick에 attackTarget 있으면 재계산)
+        path = [];
       }
     }
   }
-  // 3) 몬스터 행동
+
+  // 3) 몬스터 행동 — 픽셀 기반 벡터 이동
   for (const m of entities) {
-    if (m.kind !== "monster") continue;
-    if (m.dying) continue;
-    const dx = player.x - m.x, dy = player.y - m.y;
-    const dist = Math.abs(dx) + Math.abs(dy);
-    // 🐵 원숭이: 원거리 🍌 투척 (2~5칸 거리에서 발사)
-    if (m.type === "monkey" && m.aggro && dist >= 2 && dist <= 5) {
+    if (m.kind !== "monster" || m.dying) continue;
+    const dx = (player.x + 0.5) - (m.x + 0.5);
+    const dy = (player.y + 0.5) - (m.y + 0.5);
+    const dist = Math.hypot(dx, dy);
+
+    // 🐵 원숭이 — 원거리 🍌 투척 (2~5 tile)
+    if (m.type === "monkey" && m.aggro && dist >= MONKEY_THROW_MIN && dist <= MONKEY_THROW_MAX) {
       if (now - m.lastAttack >= m.speed * 1.8) {
         m.lastAttack = now;
         spriteJab(m._eid, Math.sign(dx) || 0, Math.sign(dy) || 0);
@@ -2082,8 +2112,8 @@ function tick(now) {
         const projEmoji = m.emoji, projName = m.name;
         shootProjectile(sourceX, sourceY, targetX, targetY, "🍌", () => {
           if (gameOver) return;
-          // 도착 시 player가 그 자리에 있으면 데미지 (피하면 회피)
-          if (player.x !== targetX || player.y !== targetY) {
+          // 도착 시점에 player가 발사 시 위치에서 0.7 tile 이상 떨어졌으면 회피
+          if (dist2(player.x, player.y, targetX, targetY) > PROJECTILE_HIT_R) {
             pushLog("info", `🍌 회피!`);
             return;
           }
@@ -2106,8 +2136,9 @@ function tick(now) {
       }
       continue;
     }
-    // 인접 → 공격
-    if (dist === 1) {
+
+    // 사거리 안 → 근접 공격
+    if (dist <= ATTACK_RANGE) {
       if (now - m.lastAttack >= m.speed * 1.4) {
         m.lastAttack = now;
         spriteJab(m._eid, Math.sign(dx) || 0, Math.sign(dy) || 0);
@@ -2129,39 +2160,69 @@ function tick(now) {
       }
       continue;
     }
-    // 추격 또는 랜덤 이동 — aggro인 경우만 추격 (육식은 항상, 잡식/초식은 분노 시)
-    if (now - m.lastMove < m.speed) continue;
+
+    // 이동 — 분노 시 추격, 아니면 랜덤
+    // 몹 이동 속도: 1000/m.speed tile/sec (예: speed 440 → 2.27 t/s)
+    const monsterTPS = 1000 / m.speed;
+    const aggroTPS = monsterTPS * 0.95;     // 추격은 거의 그 속도
+    const wanderTPS = monsterTPS * 0.4;     // 랜덤 이동은 더 느리게
+    const stepLen = (m.aggro ? aggroTPS : wanderTPS) * dt;
+
     if (m.aggro && dist <= 7) {
-      const tries = Math.abs(dx) > Math.abs(dy)
-        ? [[Math.sign(dx),0], [0,Math.sign(dy||1)], [0,-Math.sign(dy||1)], [-Math.sign(dx),0]]
-        : [[0,Math.sign(dy)], [Math.sign(dx||1),0], [-Math.sign(dx||1),0], [0,-Math.sign(dy)]];
-      let moved = false;
-      for (const [tx, ty] of tries) {
-        const nx = m.x + tx, ny = m.y + ty;
-        if (!passable(nx, ny)) continue;
-        if (isInSafeZone(nx, ny)) continue; // 안전 지대 못 들어옴
-        if (player.x === nx && player.y === ny) continue;
-        if (entities.some(o => o !== m && o.x === nx && o.y === ny)) continue;
-        m.x = nx; m.y = ny; moved = true; break;
+      // 추격 — 정규화 벡터로 한 발자국
+      const sx = dx / (dist || 1);
+      const sy = dy / (dist || 1);
+      let nx = m.x + sx * stepLen;
+      let ny = m.y + sy * stepLen;
+      // 충돌 — 안 되면 x만, y만 시도 (단순 sliding)
+      if (!canMoveMonster(m, nx, ny)) {
+        if (canMoveMonster(m, m.x + sx * stepLen, m.y))      { nx = m.x + sx * stepLen; ny = m.y; }
+        else if (canMoveMonster(m, m.x, m.y + sy * stepLen)) { nx = m.x; ny = m.y + sy * stepLen; }
+        else continue;
       }
-      if (moved) m.lastMove = now;
+      m.x = nx; m.y = ny;
     } else {
-      // 랜덤
-      if (Math.random() < 0.4) {
-        const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-        const [tx, ty] = dirs[Math.floor(Math.random()*4)];
-        const nx = m.x + tx, ny = m.y + ty;
-        if (passable(nx, ny) && !isInSafeZone(nx, ny) &&
-            !(player.x === nx && player.y === ny) &&
-            !entities.some(o => o !== m && o.x === nx && o.y === ny)) {
-          m.x = nx; m.y = ny; m.lastMove = now;
+      // 랜덤 — 일정 시간마다 새 방향
+      if (!m._wUntil || now > m._wUntil) {
+        if (Math.random() < 0.6) {
+          const ang = Math.random() * Math.PI * 2;
+          m._wDx = Math.cos(ang); m._wDy = Math.sin(ang);
+        } else {
+          m._wDx = 0; m._wDy = 0; // 잠깐 멈춤
         }
+        m._wUntil = now + 1200 + Math.random() * 2200;
+      }
+      if (m._wDx === 0 && m._wDy === 0) continue;
+      const nx = m.x + m._wDx * stepLen;
+      const ny = m.y + m._wDy * stepLen;
+      if (canMoveMonster(m, nx, ny)) {
+        m.x = nx; m.y = ny;
+      } else {
+        // 막힘 → 다음 프레임 새 방향
+        m._wUntil = 0;
       }
     }
   }
+
   draw();
   updateStats();
   requestAnimationFrame(tick);
+}
+
+// 몹용 통과 가능 + 안전지대 회피 — float 좌표
+function canMoveMonster(m, nx, ny) {
+  // 4 코너 통과 검사 (플레이어와 동일)
+  const cx = nx + 0.5, cy = ny + 0.5;
+  if (!passable(cx - HITBOX_HALF, cy - HITBOX_HALF)) return false;
+  if (!passable(cx + HITBOX_HALF, cy - HITBOX_HALF)) return false;
+  if (!passable(cx - HITBOX_HALF, cy + HITBOX_HALF)) return false;
+  if (!passable(cx + HITBOX_HALF, cy + HITBOX_HALF)) return false;
+  // 안전지대 진입 금지 — 거리 < SAFE_RADIUS 이면 차단 (살짝 padding)
+  if (homeX >= 0) {
+    const sd = Math.abs(cx - (homeX + 0.5)) + Math.abs(cy - (homeY + 0.5));
+    if (sd < SAFE_RADIUS - SAFE_ZONE_PAD) return false;
+  }
+  return true;
 }
 
 function attackMonster(m) {
@@ -2201,7 +2262,8 @@ function attackMonster(m) {
     gainXp(m.xp);
     const lootKey = Math.random() < (m.dropRate ?? 0.35) ? rollLoot(floor, m) : null;
     spriteDie(m._eid);
-    const dropX = m.x, dropY = m.y;
+    // loot은 몹이 죽은 cell의 정수 좌표에 정렬해서 떨어뜨림 (float 좌표라도 cell 단위로)
+    const dropX = Math.floor(m.x), dropY = Math.floor(m.y);
     setTimeout(() => {
       entities = entities.filter(e => e !== m);
       spriteRemove(m._eid);
@@ -2316,7 +2378,7 @@ dungeonEl.addEventListener("click", (e) => {
   }
   // 빈 칸 / loot 칸 모두 그 좌표로 이동 (loot은 도착 시 자동 픽업)
   attackTarget = null;
-  const p = findPath(player.x, player.y, tx, ty);
+  const p = findPath(Math.floor(player.x), Math.floor(player.y), tx, ty);
   if (p) path = p;
 });
 
