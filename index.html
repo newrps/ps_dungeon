@@ -1973,11 +1973,27 @@ function startTick() {
 
 function tick(now) {
   if (gameOver) { tickRunning = false; return; }
-  // 0-z) 플레이어가 통과 불가 칸(물·바위·벽) 위에 있으면 집으로 안전 이동
+  // 0-z) 플레이어가 통과 불가 칸(물·바위·벽) 위에 있으면 가장 가까운 통과 가능 칸으로 살짝 이동
+  // (예전엔 집으로 순간이동시켰지만 갑자기 멀리 튀는 게 어색해서 1칸씩만 밀어냄)
   if (!passable(player.x, player.y)) {
-    player.x = homeX; player.y = homeY;
+    const stuckTile = tileAt(player.x, player.y);
+    let rescued = false;
+    outer: for (let r = 1; r <= 6; r++) {
+      for (let dy = -r; dy <= r; dy++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+          const nx = player.x + dx, ny = player.y + dy;
+          if (passable(nx, ny)) {
+            player.x = nx; player.y = ny;
+            rescued = true;
+            break outer;
+          }
+        }
+      }
+    }
+    if (!rescued) { player.x = homeX; player.y = homeY; }
     path = []; attackTarget = null;
-    pushLog("info", "🏠 길을 잃어 집으로 돌아왔어요");
+    console.warn("[rescue] player was on impassable tile:", stuckTile, "→ moved to", player.x, player.y);
   }
   // 0-a) 플레이어 발 밑에 loot이 있으면 즉시 픽업
   //      (몹 죽인 자리에 떨어진 loot이 이미 그 자리 위에 있는 경우)
