@@ -14,8 +14,10 @@ $nasUser = "newrps"
 $nasHost = "192.168.123.110"
 $nasPort = 56822
 $nasPath = "/volume1/docker/dungeon_rpg"
-$files   = @("index.html", "docker-compose.yml", "test.html")
-$dirs    = @("oauth")  # 이 디렉토리들은 통째로 SCP -r 로 업로드
+$files   = @("index.html", "docker-compose.yml", "nginx.conf", "test.html")
+$dirs    = @("oauth", "server")  # 이 디렉토리들은 통째로 SCP -r 로 업로드
+# server 디렉토리가 새로 추가되거나 docker-compose.yml/nginx.conf가 바뀌면 컨테이너 재빌드/재기동 필요
+$rebuild = $true
 
 Set-Location $projectDir
 
@@ -79,6 +81,16 @@ foreach ($d in $dirs) {
       Write-Host "      FAIL $d/ (exit $LASTEXITCODE)" -ForegroundColor Red
       $fail++
     }
+  }
+}
+
+# 5) NAS docker compose 재빌드/재기동 (백엔드 컨테이너 코드/이미지 변경 시)
+if ($rebuild -and $fail -eq 0) {
+  Write-Host "[nas] docker compose up -d --build" -ForegroundColor Cyan
+  $remoteCmd = "cd $nasPath && /usr/local/bin/docker compose up -d --build"
+  ssh -p $nasPort -o StrictHostKeyChecking=no "${nasUser}@${nasHost}" $remoteCmd
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "      compose FAIL (exit $LASTEXITCODE)" -ForegroundColor Red
   }
 }
 

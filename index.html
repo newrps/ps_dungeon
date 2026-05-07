@@ -2377,22 +2377,43 @@ function getSaveData() {
 }
 function saveGame() {
   if (!currentNick) return;
+  const data = getSaveData();
+  // 1) 로컬 (즉시, 오프라인 폴백)
   try {
-    localStorage.setItem(SAVE_PREFIX + currentNick, JSON.stringify(getSaveData()));
+    localStorage.setItem(SAVE_PREFIX + currentNick, JSON.stringify(data));
     localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({
       nick: currentNick, display: currentDisplay
     }));
-  } catch (e) { console.warn("save failed", e); }
+  } catch (e) { console.warn("local save failed", e); }
+  // 2) 서버 (크로스 디바이스)
+  try {
+    fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nick: currentNick, data }),
+      keepalive: true,
+    }).catch((e) => console.warn("server save failed", e));
+  } catch (e) { console.warn("server save throw", e); }
 }
 function saveSoon() {
   if (saveDebounce) clearTimeout(saveDebounce);
   saveDebounce = setTimeout(saveGame, 800);
 }
 function loadGameForNick(nick) {
+  // 동기 — localStorage만 (즉시 화면 표시용 폴백)
   try {
     const raw = localStorage.getItem(SAVE_PREFIX + nick);
     return raw ? JSON.parse(raw) : null;
   } catch (e) { return null; }
+}
+async function loadGameFromServer(nick) {
+  // 비동기 — 서버 우선, 더 최신이면 적용
+  try {
+    const res = await fetch("/api/load?nick=" + encodeURIComponent(nick));
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j && j.ok ? j.data : null;
+  } catch (e) { console.warn("server load failed", e); return null; }
 }
 function clearSaveForNick(nick) {
   localStorage.removeItem(SAVE_PREFIX + nick);
@@ -2401,14 +2422,21 @@ function startGameWithNick(nick) {
   nick = (nick || "").trim() || "익명전사";
   enterGame(nick, nick);
 }
-function enterGame(saveKey, displayName) {
+async function enterGame(saveKey, displayName) {
   currentNick = saveKey;
   currentDisplay = displayName;
   document.getElementById("user-nick").textContent = "🧚 " + displayName;
   document.getElementById("user-tag").style.display = "flex";
   document.getElementById("login-modal-bg").classList.remove("on");
   document.getElementById("login-modal-bg").style.display = "none";
-  const saved = loadGameForNick(saveKey);
+  // 1) 서버에서 시도 (크로스 디바이스 우선) — 실패하면 localStorage 폴백
+  let saved = await loadGameFromServer(saveKey);
+  const local = loadGameForNick(saveKey);
+  if (!saved && local) saved = local;
+  // 둘 다 있으면 timestamp 더 최신 것 채택
+  else if (saved && local && (local.timestamp || 0) > (saved.timestamp || 0)) {
+    saved = local;
+  }
   init(saved);
   saveGame();
 }
