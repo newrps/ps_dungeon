@@ -451,6 +451,19 @@ speed = baseSpeed                          # tier 영향 없음
 }
 ```
 
+### 다중 접속 감지 (sessionId)
+- 페이지마다 `GAME_SESSION_ID` 발급 (`sessionStorage`에 보관 — 같은 탭 새로고침 시 재사용).
+- 모든 saveGame은 `{nick, data, sessionId}` 로 서버 전송.
+- 서버는 별도 `<nick>.session.json` 에 `{id, ts}` 저장.
+- **로그인 직후**: load 응답의 `session.id`가 내 sessionId와 다르고 30초 내 활성이면 → `alert("다른 곳에서 진행 중")`.
+- **게임 중**: 15초마다 `/api/heartbeat`. 이전 sessionId가 다르면 게임 로그에 ⚠️ 1회 표시.
+- 강제 종료는 안 함 — 두 곳에서 동시 플레이 가능 (단 저장 충돌 가능성 경고).
+
+### 비활동 자동 로그아웃
+- `INACTIVITY_TIMEOUT_MS = 60분`. 1분마다 검사.
+- 입력(`mousedown / keydown / touchstart / click / wheel`)이 있을 때마다 `lastActivityTs` 갱신.
+- 60분 무입력 → `saveGame` 후 LAST_LOGIN_KEY 삭제, heartbeat 정지, 로그인 모달 표시 + alert 안내.
+
 ### 순간이동 안전망 (rescue)
 플레이어가 통과 불가 칸(`~ # R`)에 있으면 자동 구조:
 - 예전: 즉시 집(서울)로 텔레포트 → 멀리 튀는 게 어색했음

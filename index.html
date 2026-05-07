@@ -2433,6 +2433,43 @@ const SESSION_STALE_MS = 30 * 1000; // 30초 안에 다른 sessionId가 활성�
 let sessionConflictWarned = false;
 let heartbeatTimer = null;
 
+// ── 비활동 자동 로그아웃 ──
+const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000; // 1시간
+let lastActivityTs = Date.now();
+let inactivityTimer = null;
+function recordActivity() { lastActivityTs = Date.now(); }
+function startInactivityTimer() {
+  if (inactivityTimer) clearInterval(inactivityTimer);
+  lastActivityTs = Date.now();
+  inactivityTimer = setInterval(() => {
+    if (!currentNick) return;
+    if (Date.now() - lastActivityTs >= INACTIVITY_TIMEOUT_MS) {
+      autoLogoutInactive();
+    }
+  }, 60 * 1000); // 1분마다 검사
+}
+function stopInactivityTimer() {
+  if (inactivityTimer) { clearInterval(inactivityTimer); inactivityTimer = null; }
+}
+function autoLogoutInactive() {
+  saveGame();
+  stopInactivityTimer();
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  currentNick = null;
+  currentDisplay = null;
+  try { localStorage.removeItem(LAST_LOGIN_KEY); } catch (e) {}
+  gameOver = true;
+  tickRunning = false;
+  document.getElementById("user-tag").style.display = "none";
+  showLoginModal();
+  // alert는 모달 위에 떠서 사용자에게 알림
+  setTimeout(() => alert("⏰ 1시간 동안 움직임이 없어 자동 로그아웃 됐어요.\n다시 로그인해 주세요."), 50);
+}
+// 어떤 입력이든 활동으로 간주 (capture로 모든 이벤트 잡기)
+["mousedown", "keydown", "touchstart", "click", "wheel"].forEach(ev => {
+  document.addEventListener(ev, recordActivity, true);
+});
+
 function getSaveData() {
   return {
     nick: currentNick,
@@ -2553,6 +2590,7 @@ async function enterGame(saveKey, displayName) {
   init(saved);
   saveGame();
   startHeartbeat();
+  startInactivityTimer();
 }
 
 /* ── Google OAuth (Implicit flow) ── */
@@ -2703,6 +2741,7 @@ document.getElementById("logout-btn").addEventListener("click", () => {
   currentDisplay = null;
   localStorage.removeItem(LAST_LOGIN_KEY);
   if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  stopInactivityTimer();
   gameOver = true;
   tickRunning = false;
   document.getElementById("user-tag").style.display = "none";
