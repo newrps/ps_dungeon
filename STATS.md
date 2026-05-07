@@ -400,3 +400,49 @@ speed = baseSpeed                          # tier 영향 없음
 | `H` | 🏡 | 집 | ✅ + 안전 지대 중심 |
 | `D` | 🚪 | 문 | ✅ |
 | `#` | — | 벽 | ❌ |
+
+---
+
+## 11. 진행 상황 저장 (크로스 디바이스)
+
+### 백엔드
+- `server/server.js` — 의존성 0짜리 Node http 서버 (`node:lts-alpine` 컨테이너로 빌드)
+- 파일 기반 저장: `/data/<sanitized_nick>.json` (NAS 호스트의 `/volume1/docker/dungeon_rpg/data/`로 마운트)
+- 컨테이너 이름: `dungeon-rpg-api`, 내부 포트 `8787` (외부 노출 X)
+
+### 라우트
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/health` | 살아있는지 확인 (`{ok:true, ts}`) |
+| GET | `/api/load?nick=<nick>` | 저장 데이터 반환 (없으면 `data:null`) |
+| POST | `/api/save` | body `{nick, data}` → `/data/<nick>.json` 저장 |
+
+### nginx 라우팅 (`nginx.conf`)
+- `/api/*` → `api:8787`로 reverse proxy (compose 내부 네트워크)
+- 그 외 → 정적 파일 (`/usr/share/nginx/html`)
+
+### 프론트엔드 동작
+- **로그인 시 (`enterGame`)**: 서버에서 먼저 load → 없으면 localStorage 폴백. 둘 다 있으면 `timestamp`가 더 최신인 쪽 채택.
+- **저장 (`saveGame`)**: localStorage **+** `/api/save` 둘 다. 서버 실패해도 게임은 계속.
+- **자동 저장 디바운스**: 800ms (`saveSoon`). 인벤·이동 변경 시마다 호출.
+- **저장 슬롯 키 (`currentNick`)**:
+  - Google: `google:<sub>`
+  - Kakao: `kakao:<id>`
+  - Naver: `naver:<id>`
+  - 익명 닉네임: 닉 그대로
+  - 백엔드에서는 콜론을 `_`로 치환해 파일명으로 sanitize.
+
+### 저장 페이로드 (`getSaveData`)
+```
+{
+  nick, timestamp,
+  player: { x, y, hp, maxHp, baseAtk, atk, def, gold, xp, level, xpNext },
+  floor, inventory, equippedWeapon, equippedArmor, enchantLevels, lastHomeUse
+}
+```
+
+### 순간이동 안전망 (rescue)
+플레이어가 통과 불가 칸(`~ # R`)에 있으면 자동 구조:
+- 예전: 즉시 집(서울)로 텔레포트 → 멀리 튀는 게 어색했음
+- 현재: 가장 가까운 통과 가능 칸으로 1칸씩 확장 검색 (반경 6 이내). 없으면 그제서야 집으로 fallback.
+- 의심스러운 호출은 `console.warn("[rescue] ...")` 으로 진단 로그 남김.
