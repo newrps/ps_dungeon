@@ -2420,6 +2420,19 @@ let currentNick = null;     // 저장 슬롯 키 (구글이면 "google:sub", 닉
 let currentDisplay = null;  // 화면 표시명
 let saveDebounce = null;
 
+// 페이지마다 고유 sessionId — 같은 탭에서는 새로고침해도 유지 (sessionStorage)
+const GAME_SESSION_ID = (() => {
+  let id = sessionStorage.getItem("dungeon_rpg_session");
+  if (!id) {
+    id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem("dungeon_rpg_session", id);
+  }
+  return id;
+})();
+const SESSION_STALE_MS = 30 * 1000; // 30초 안에 다른 sessionId가 활성이었으면 충돌 의심
+let sessionConflictWarned = false;
+let heartbeatTimer = null;
+
 function getSaveData() {
   return {
     nick: currentNick,
@@ -2447,12 +2460,12 @@ function saveGame() {
       nick: currentNick, display: currentDisplay
     }));
   } catch (e) { console.warn("local save failed", e); }
-  // 2) 서버 (크로스 디바이스)
+  // 2) 서버 (크로스 디바이스 + 세션 메타)
   try {
     fetch("/api/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nick: currentNick, data }),
+      body: JSON.stringify({ nick: currentNick, data, sessionId: GAME_SESSION_ID }),
       keepalive: true,
     }).catch((e) => console.warn("server save failed", e));
   } catch (e) { console.warn("server save throw", e); }
@@ -2460,6 +2473,31 @@ function saveGame() {
 function saveSoon() {
   if (saveDebounce) clearTimeout(saveDebounce);
   saveDebounce = setTimeout(saveGame, 800);
+}
+// 다른 곳에서 이 계정으로 로그인했는지 주기적으로 확인 (15초마다)
+async function heartbeat() {
+  if (!currentNick) return;
+  try {
+    const res = await fetch("/api/heartbeat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nick: currentNick, sessionId: GAME_SESSION_ID }),
+    });
+    if (!res.ok) return;
+    const j = await res.json();
+    // prev.id가 내 sessionId가 아니고, 직전 30초 안에 활성이면 → 다른 곳에서 누가 로그인함
+    if (j && j.ok && j.prev && j.prev.id && j.prev.id !== GAME_SESSION_ID) {
+      const age = Date.now() - (j.prev.ts || 0);
+      if (age >= 0 && age < SESSION_STALE_MS && !sessionConflictWarned) {
+        sessionConflictWarned = true;
+        pushLog("info", "⚠️ 다른 곳에서 같은 계정으로 접속이 감지됐어요. 진행은 계속되지만 저장이 충돌할 수 있어요.");
+      }
+    }
+  } catch (e) { /* 무시 */ }
+}
+function startHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(heartbeat, 15 * 1000);
 }
 function loadGameForNick(nick) {
   // 동기 — localStorage만 (즉시 화면 표시용 폴백)
@@ -2469,13 +2507,13 @@ function loadGameForNick(nick) {
   } catch (e) { return null; }
 }
 async function loadGameFromServer(nick) {
-  // 비동기 — 서버 우선, 더 최신이면 적용
+  // 비동기 — { data, session } 둘 다 받음
   try {
     const res = await fetch("/api/load?nick=" + encodeURIComponent(nick));
-    if (!res.ok) return null;
+    if (!res.ok) return { data: null, session: null };
     const j = await res.json();
-    return j && j.ok ? j.data : null;
-  } catch (e) { console.warn("server load failed", e); return null; }
+    return j && j.ok ? { data: j.data, session: j.session || null } : { data: null, session: null };
+  } catch (e) { console.warn("server load failed", e); return { data: null, session: null }; }
 }
 function clearSaveForNick(nick) {
   localStorage.removeItem(SAVE_PREFIX + nick);
@@ -2487,20 +2525,34 @@ function startGameWithNick(nick) {
 async function enterGame(saveKey, displayName) {
   currentNick = saveKey;
   currentDisplay = displayName;
+  // 자동 로그인을 위해 init 도중 어떤 일이 있어도 다음에 다시 들어올 수 있도록 즉시 저장
+  try {
+    localStorage.setItem(LAST_LOGIN_KEY, JSON.stringify({ nick: saveKey, display: displayName }));
+  } catch (e) {}
   document.getElementById("user-nick").textContent = "🧚 " + displayName;
   document.getElementById("user-tag").style.display = "flex";
   document.getElementById("login-modal-bg").classList.remove("on");
   document.getElementById("login-modal-bg").style.display = "none";
   // 1) 서버에서 시도 (크로스 디바이스 우선) — 실패하면 localStorage 폴백
-  let saved = await loadGameFromServer(saveKey);
+  const remote = await loadGameFromServer(saveKey);
+  let saved = remote.data;
   const local = loadGameForNick(saveKey);
   if (!saved && local) saved = local;
   // 둘 다 있으면 timestamp 더 최신 것 채택
   else if (saved && local && (local.timestamp || 0) > (saved.timestamp || 0)) {
     saved = local;
   }
+  // 다중 접속 감지 — 직전 sessionId가 내 게 아니고 30초 내에 활성이면 알림
+  if (remote.session && remote.session.id && remote.session.id !== GAME_SESSION_ID) {
+    const age = Date.now() - (remote.session.ts || 0);
+    if (age >= 0 && age < SESSION_STALE_MS) {
+      // 모달 대신 즉시 alert (init 전이라 pushLog 못 씀)
+      alert("⚠️ 같은 계정이 다른 곳에서 진행 중입니다.\n그래도 계속하면 저장이 서로 덮어쓰일 수 있어요.");
+    }
+  }
   init(saved);
   saveGame();
+  startHeartbeat();
 }
 
 /* ── Google OAuth (Implicit flow) ── */
@@ -2650,6 +2702,7 @@ document.getElementById("logout-btn").addEventListener("click", () => {
   currentNick = null;
   currentDisplay = null;
   localStorage.removeItem(LAST_LOGIN_KEY);
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
   gameOver = true;
   tickRunning = false;
   document.getElementById("user-tag").style.display = "none";
@@ -2684,9 +2737,9 @@ document.addEventListener("fullscreenchange", () => {
 /* ═════════════ 시작 — 자동 로그인 또는 로그인 모달 ═════════════ */
 (function autoLogin() {
   // 새 탭에서 OAuth pending 데이터가 있으면 그걸로 로그인
-  const pending = localStorage.getItem("oauth_pending");
-  if (pending) {
-    try {
+  try {
+    const pending = localStorage.getItem("oauth_pending");
+    if (pending) {
       const p = JSON.parse(pending);
       localStorage.removeItem("oauth_pending");
       if (p.provider === "google" && p.token) {
@@ -2699,16 +2752,19 @@ document.addEventListener("fullscreenchange", () => {
         enterGame("naver:" + u.id, display);
         return;
       }
-    } catch(e) {}
-  }
+    }
+  } catch (e) { console.warn("oauth_pending parse failed", e); }
   // 마지막 로그인 정보로 자동 진입
-  const last = localStorage.getItem(LAST_LOGIN_KEY);
-  if (last) {
-    try {
-      const { nick, display } = JSON.parse(last);
-      if (nick) { enterGame(nick, display || nick); return; }
-    } catch(e) {}
-  }
+  try {
+    const last = localStorage.getItem(LAST_LOGIN_KEY);
+    if (last) {
+      const parsed = JSON.parse(last);
+      if (parsed && parsed.nick) {
+        enterGame(parsed.nick, parsed.display || parsed.nick);
+        return;
+      }
+    }
+  } catch (e) { console.warn("last login parse failed", e); }
   showLoginModal();
 })();
 </script>

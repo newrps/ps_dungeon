@@ -1,7 +1,8 @@
 // dungeon_rpg save backend — 의존성 없는 Node http 서버
-// POST /api/save  body: { nick, data }   → /data/<sanitized>.json 으로 저장
-// GET  /api/load?nick=<nick>              → 저장된 JSON 반환 (없으면 {})
-// GET  /api/health                        → "ok"
+// POST /api/save     body: { nick, data, sessionId? } → /data/<nick>.json (게임) + /data/<nick>.session.json (세션)
+// GET  /api/load?nick=<nick>                          → { ok, data, session: { id, ts } | null }
+// POST /api/heartbeat body: { nick, sessionId }       → 세션 메타만 갱신 (game data 안 건드림)
+// GET  /api/health                                    → "ok"
 
 const http = require("http");
 const fs   = require("fs");
@@ -53,14 +54,15 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/api/load" && req.method === "GET") {
       const nick = sanitize(u.query.nick);
       const file = path.join(DATA_DIR, nick + ".json");
-      if (!fs.existsSync(file)) return send(res, 200, { ok: true, data: null });
-      const raw = fs.readFileSync(file, "utf-8");
-      try {
-        const data = JSON.parse(raw);
-        return send(res, 200, { ok: true, data });
-      } catch (e) {
-        return send(res, 200, { ok: true, data: null, parseError: true });
+      const sessFile = path.join(DATA_DIR, nick + ".session.json");
+      let data = null, session = null;
+      if (fs.existsSync(file)) {
+        try { data = JSON.parse(fs.readFileSync(file, "utf-8")); } catch (e) { data = null; }
       }
+      if (fs.existsSync(sessFile)) {
+        try { session = JSON.parse(fs.readFileSync(sessFile, "utf-8")); } catch (e) { session = null; }
+      }
+      return send(res, 200, { ok: true, data, session });
     }
 
     if (u.pathname === "/api/save" && req.method === "POST") {
@@ -77,7 +79,31 @@ const server = http.createServer(async (req, res) => {
       }
       const file = path.join(DATA_DIR, nick + ".json");
       fs.writeFileSync(file, JSON.stringify(parsed.data), "utf-8");
+      // 세션 메타 — 같이 저장하면 마지막 활성 클라이언트가 누군지 추적 가능
+      if (parsed.sessionId) {
+        const sessFile = path.join(DATA_DIR, nick + ".session.json");
+        fs.writeFileSync(sessFile, JSON.stringify({ id: String(parsed.sessionId), ts: Date.now() }), "utf-8");
+      }
       return send(res, 200, { ok: true, savedAt: Date.now() });
+    }
+
+    if (u.pathname === "/api/heartbeat" && req.method === "POST") {
+      const body = await readBody(req);
+      let parsed;
+      try { parsed = JSON.parse(body); }
+      catch (e) { return send(res, 400, { ok: false, error: "invalid json" }); }
+      const nick = sanitize(parsed.nick);
+      if (!nick || !parsed.sessionId) {
+        return send(res, 400, { ok: false, error: "missing nick or sessionId" });
+      }
+      const sessFile = path.join(DATA_DIR, nick + ".session.json");
+      // 기존 session 읽기 — caller가 변경 감지할 수 있도록 같이 반환
+      let prev = null;
+      if (fs.existsSync(sessFile)) {
+        try { prev = JSON.parse(fs.readFileSync(sessFile, "utf-8")); } catch (e) {}
+      }
+      fs.writeFileSync(sessFile, JSON.stringify({ id: String(parsed.sessionId), ts: Date.now() }), "utf-8");
+      return send(res, 200, { ok: true, prev });
     }
 
     return send(res, 404, { ok: false, error: "not found" });
